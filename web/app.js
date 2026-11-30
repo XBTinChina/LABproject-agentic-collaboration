@@ -219,8 +219,8 @@ function csvCell(v) {
 }
 function scoresCSV() {
   const keys=[...new Set(result.runs.flatMap(r=>Object.keys(r.metrics||{})))];
-  const rows=[["study","case","condition","mode","provider","model","status",...keys]];
-  for(const r of result.runs) rows.push([r.study,r.case,r.condition,result.mode,result.provider?.label||"",result.provider?.model||"",r.status,...keys.map(k=>r.metrics?.[k])]);
+  const rows=[["study","case","condition","mode","provider","model","status","workbench_version","workbench_commit",...keys]];
+  for(const r of result.runs) rows.push([r.study,r.case,r.condition,result.mode,result.provider?.label||"",result.provider?.model||"",r.status,result.workbench_version,result.workbench_commit,...keys.map(k=>r.metrics?.[k])]);
   return rows.map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n";
 }
 function renderTrace() {
@@ -300,7 +300,8 @@ async function runSelected() {
   try {
     const spec={pack:p,case:caseId,conditions};
     const data=mode==="live"?await liveRun(spec,connection):await request("api/run",{...spec,mode});
-    result={study:p,case:caseId,mode,conditions,provider:details,runs:data.runs||[],skipped_conditions:data.skipped_conditions||[]};
+    result={workbench_version:data.workbench_version,workbench_commit:data.workbench_commit ?? null,
+      study:p,case:caseId,mode,conditions,provider:details,runs:data.runs||[],skipped_conditions:data.skipped_conditions||[]};
     if(data.usage) result.usage=data.usage;
     if(data.error)result.error=safeError(data.error);
     if(mode==="scripted")$("run-state").textContent="Demo complete.";
@@ -418,10 +419,20 @@ async function start() {
     const [list,catalog]=await Promise.allSettled([request("api/studies"),request("api/providers")]);
     if(list.status==="rejected")throw list.reason;
     studies=list.value.studies;
+    const workbenchVersion = list.value.workbench_version;
+    const workbenchCommit = list.value.workbench_commit;
+    if (workbenchVersion) {
+      $("workbench-version").textContent = "v" + workbenchVersion;
+      $("workbench-version").hidden = false;
+      const docs = "https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/" + (workbenchCommit || "main") + "/docs/";
+      $("proposal-guide-link").href = docs + "proposal-guide.md";
+      $("pilot-guide-link").href = docs + "experiment-guide.md";
+    }
     for (const source of studies) bundledStudies.set(source.id, copy(source));
     if (window.ExperimentPlanner && window.DesignOptions) {
       planner = window.ExperimentPlanner.mount({
         catalog: window.DesignOptions,
+        workbenchVersion, workbenchCommit,
         getConnection: liveConnection,
         getModelName: () => (provider()?.label || "") + " " + $("model").value.trim(),
         openSettings: () => {

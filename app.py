@@ -14,6 +14,7 @@ from pathlib import Path
 from design_advisor import DesignAdvisor
 from engine import ParticipantCallError, run_pair, run_study, validate_pack
 from providers import ParticipantProvider, provider_catalog
+from workbench_version import WORKBENCH_COMMIT, WORKBENCH_VERSION
 
 
 ROOT = Path(__file__).resolve().parent
@@ -101,6 +102,7 @@ def execute_run(pack, case, conditions, mode, provider, call_limit):
             if mode == "live" and run["status"] != "complete":
                 break
     return {
+        "workbench_version": WORKBENCH_VERSION, "workbench_commit": WORKBENCH_COMMIT,
         "runs": runs, "call_limit": call_limit, "skipped_conditions": conditions[len(runs):],
         "usage": provider.usage.copy() if provider is not None else {"requests": 0},
     }
@@ -237,7 +239,7 @@ def lookup_job(job_id):
 
 
 class WorkbenchHandler(BaseHTTPRequestHandler):
-    server_version = "AgentStudy/1"
+    server_version = f"AgentStudy/{WORKBENCH_VERSION}"
 
     def log_request(self, code="-", size="-"):
         # Query strings, headers and request bodies never enter the access log.
@@ -281,7 +283,8 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError, TypeError) as error:
                 self.send_payload(500, {"error": f"A study file could not be loaded. {error}"})
                 return
-            self.send_payload(200, {"studies": packs})
+            self.send_payload(200, {"studies": packs, "workbench_version": WORKBENCH_VERSION,
+                                    "workbench_commit": WORKBENCH_COMMIT})
             return
         relative = "index.html" if self.path == "/" else self.path.removeprefix("/")
         if re.fullmatch(r"[A-Za-z0-9_-]+\.(html|js|css|svg)", relative):
@@ -350,6 +353,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=WORKBENCH_VERSION)
     parser.add_argument("--port", type=int, default=8765, help="Local port (default 8765)")
     parser.add_argument("--no-browser", action="store_true", help="Print the address without opening it")
     args = parser.parse_args()

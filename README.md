@@ -2,6 +2,22 @@
 
 Run a team of AI agents through an organizational decision. Give each role a brief, choose who can talk to whom, and inspect what each person knew when they acted. The same workbench supports a supplier decision, an admissions review, a staff handover, or a study you design yourself.
 
+## Start your proposal here
+
+| What you need | Where to go |
+| --- | --- |
+| Turn an idea about group behavior into an experiment | [Framework and study design](docs/proposal-guide.md) · [Copy the proposal template](docs/proposal-template.md) |
+| Find relevant fields, papers, methods and datasets | [Shared research guide](docs/research-guide.md) · [Readings by student project](docs/research-tracks.md) · [Import references into Zotero](docs/references.bib) |
+| Give your AI the project context | [Instructions for AI assistants](AGENTS.md) |
+| Try one case and check its score | [Worked pilot](docs/experiment-guide.md) |
+| Identify the version or see how the platform developed | [Current code version](VERSION) · [Changelog](CHANGELOG.md) · [How to cite and reproduce a run](docs/versions.md) |
+
+**Prompt to paste into your AI assistant**
+
+> Read AGENTS.md in this repository, then follow its links for my topic. My idea is [one sentence]. Identify one organizational rule to vary, one choice an agent can genuinely make, and one group outcome I can score. Find the closest existing study and two relevant papers. Tell me what I can run today and what I would need to add. Cite the file paths and the papers' DOIs.
+
+Use an AI assistant with access to the repository, or attach the linked files and the matching study JSON. The first numbered version is **1.0.0**. The [history of VERSION](https://github.com/XBTinChina/LABproject-agentic-collaboration/commits/main/VERSION) identifies its code snapshot. For ongoing work, use the version shown in your own copy.
+
 ## Open your workbench
 
 **[Open in GitHub Codespaces](https://codespaces.new/XBTinChina/LABproject-agentic-collaboration)**. Sign into a GitHub account with access to this repository and choose **Create codespace** or resume your existing one. The study page starts on port **8765**. If it does not open automatically, select **Ports → 8765 → Open in Browser**. Keep the port’s visibility **Private**. Each student runs their own copy. Stop your Codespace when finished to release its compute resources. [GitHub port guide](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)

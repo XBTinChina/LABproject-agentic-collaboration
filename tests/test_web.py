@@ -104,6 +104,8 @@ class BrowserRunTests(unittest.TestCase):
             self.assertEqual(code, 202)
             result = self.wait_for_result(job["job_id"])
         self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["workbench_version"], (ROOT / "VERSION").read_text().strip())
+        self.assertEqual(result["workbench_commit"], app.WORKBENCH_COMMIT)
         self.assertEqual(result["calls_completed"], 11)
         self.assertEqual(result["usage"]["requests"], 11)
         self.assertTrue(all(r["mode"] == "live" and r["status"] == "complete" for r in result["runs"]))

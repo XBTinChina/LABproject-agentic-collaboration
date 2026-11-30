@@ -1,7 +1,7 @@
 "use strict";
 
 window.ExperimentPlanner = {
-  mount({catalog, getConnection, getModelName, openSettings, askModel, getExampleTitle, openStarter, download}) {
+  mount({catalog, workbenchVersion, workbenchCommit, getConnection, getModelName, openSettings, askModel, getExampleTitle, openStarter, download}) {
     const el = id => document.getElementById(id);
     const dialog = el("planner-dialog");
     const idea = el("plan-idea");
@@ -141,6 +141,8 @@ window.ExperimentPlanner = {
         : getExampleTitle(draft.template) || "Custom protocol required";
       const sections = [
         "# " + card.title,
+        "## Workbench version\n\n" + (workbenchVersion || "Unavailable"),
+        ...(workbenchCommit ? ["## Workbench commit\n\n" + workbenchCommit] : []),
         "## Research idea\n\n" + draft.idea,
         "## Draft source\n\n" + draft.source + "\n\n## Starting protocol\n\n" + starter,
         ...catalog.fields.map(({key, label}) => "## " + label + "\n\n" + (card[key].trim() || "(To complete)")),

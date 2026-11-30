@@ -8,7 +8,7 @@
   <script src="design-options.js" defer></script><script src="planner.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
-  <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong></div><a class="headlink" href="#connection">Model connection</a></div></header>
+  <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong><small class="brand-sub" id="workbench-version" hidden></small></div><a class="headlink" href="#connection">Model connection</a></div></header>
   <main>
     <section class="chooser" aria-label="Study selection">
       <div class="study-pick"><label for="study">Study</label><select id="study" disabled><option>Loading studies…</option></select></div>
@@ -65,7 +65,7 @@
   </main>
   <dialog id="planner-dialog" aria-labelledby="plan-heading">
     <div class="plan-header"><h2 id="plan-heading">Plan an experiment</h2><button type="button" id="plan-close" class="quiet">Close planner</button></div>
-    <p class="plan-intro">Describe a decision your agents face and what you think might change it. Compare possible designs, then write down what would change your mind. <a href="https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/main/docs/experiment-guide.md" target="_blank" rel="noopener noreferrer">Worked example and student guide</a></p>
+    <p class="plan-intro">Describe a decision your agents face and what you think might change it. Compare possible designs, then write down what would change your mind. <a id="proposal-guide-link" href="https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/main/docs/proposal-guide.md" target="_blank" rel="noopener noreferrer">Proposal and reading guide</a> · <a id="pilot-guide-link" href="https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/main/docs/experiment-guide.md" target="_blank" rel="noopener noreferrer">Worked pilot</a></p>
     <label for="plan-idea">Your research idea</label>
     <textarea id="plan-idea" rows="3" maxlength="3000" autofocus aria-describedby="plan-idea-hint" placeholder="Does a manager announcing a favourite supplier make it harder for employees to correct a poor choice?"></textarea>
     <p id="plan-idea-hint" class="foot">In 10 to 3,000 characters, give a fictional setting, a decision and one thing you could vary.</p>

@@ -5,6 +5,7 @@ local workbench. The student application itself has no Playwright dependency.
 """
 import argparse
 from contextlib import contextmanager
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -16,6 +17,9 @@ from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKBENCH_VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+sys.path.insert(0, str(ROOT))
+from workbench_version import WORKBENCH_COMMIT
 FAKE_KEY = "dummy-browser-smoke-key"
 CUSTOM_TITLE = "Student accessibility committee"
 SUPPLIER_IDEA = "Does a manager stating a supplier preference early or late affect correction of a mistaken choice?"
@@ -69,6 +73,10 @@ def run_demo(page):
 
 
 def check_student_setup(page, directory):
+    expect(page.locator("#workbench-version")).to_have_text("v" + WORKBENCH_VERSION)
+    revision = WORKBENCH_COMMIT or "main"
+    expect(page.locator("#proposal-guide-link")).to_have_attribute(
+        "href", f"https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/{revision}/docs/proposal-guide.md")
     expect(page.locator("#scripted")).to_be_checked()
     expect(page.locator("#provider-fields")).to_be_hidden()
     run_demo(page)
@@ -93,6 +101,11 @@ def check_student_setup(page, directory):
     assert any("carrying weight" in brief for brief in saved["roles"].values())
     saved_run = download_bytes(page, "#download-run", directory)
     assert b"portable unit" in saved_run and b"carrying weight" in saved_run
+    bundle = json.loads(saved_run)
+    assert bundle["workbench_version"] == WORKBENCH_VERSION and bundle["workbench_commit"] == WORKBENCH_COMMIT
+    scores = download_bytes(page, "#download-scores", directory).decode("utf-8")
+    provenance = {(row["workbench_version"], row["workbench_commit"]) for row in csv.DictReader(scores.splitlines())}
+    assert provenance == {(WORKBENCH_VERSION, WORKBENCH_COMMIT or "")}
 
     page.locator("#create-study").click()
     dialog = page.locator("#builder-dialog")
@@ -132,6 +145,9 @@ def check_experiment_planner(page, directory):
     expect(page.locator("#plan-prediction")).to_have_value(prediction)
     markdown = download_bytes(page, "#plan-download", directory).decode("utf-8")
     assert all(value in markdown for value in (SUPPLIER_IDEA, prediction, falsifier))
+    assert "## Workbench version\n\n" + WORKBENCH_VERSION in markdown
+    if WORKBENCH_COMMIT:
+        assert "## Workbench commit\n\n" + WORKBENCH_COMMIT in markdown
 
     page.locator("#plan-use").click()
     expect(dialog).to_be_hidden()

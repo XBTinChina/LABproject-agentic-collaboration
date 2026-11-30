@@ -8,6 +8,7 @@ import tempfile
 
 from engine import run_pair, run_study
 from providers import ParticipantProvider, provider_catalog
+from workbench_version import WORKBENCH_COMMIT, WORKBENCH_VERSION
 
 
 STUDIES = Path(__file__).resolve().parent / "studies"
@@ -50,6 +51,7 @@ def write_bundle(path, bundle):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=WORKBENCH_VERSION)
     parser.add_argument("--list", action="store_true", help="Show studies, case IDs and condition IDs.")
     parser.add_argument("--study", help="Built-in study ID or path to your edited JSON file.")
     parser.add_argument("--case", help="Case ID. Default: first case in the file.")
@@ -100,7 +102,8 @@ def main():
     else:
         condition = args.condition or available[0]
         runs = [run_study(pack, case, condition, mode=mode, seed=args.seed, live_provider=provider)]
-    bundle = {"study_definition": pack, "runs": runs}
+    bundle = {"workbench_version": WORKBENCH_VERSION, "workbench_commit": WORKBENCH_COMMIT,
+              "study_definition": pack, "runs": runs}
     if args.output:
         write_bundle(args.output, bundle)
     if mode == "scripted":
