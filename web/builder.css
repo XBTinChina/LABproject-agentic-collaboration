@@ -1,0 +1,16 @@
+.discussion-builder-form {display:grid;gap:1rem;color:inherit;font:inherit}
+.discussion-builder-form h2,.discussion-builder-form h3,.discussion-builder-form p {margin:0}
+.discussion-builder-form h2 {font-size:clamp(1.45rem,3vw,2rem);line-height:1.16}
+.discussion-builder-form .builder-intro,.discussion-builder-form .builder-hint,.discussion-builder-form .builder-note {font-size:.9rem;line-height:1.5;color:#43564f}
+.discussion-builder-form .builder-section {display:grid;gap:.8rem;border-top:1px solid #c9d2ca;padding-top:1rem}
+.discussion-builder-form .builder-section h3 {font-size:1.15rem}
+.discussion-builder-form .builder-field {display:grid;align-content:start;gap:.25rem;font-weight:600}
+.discussion-builder-form .builder-field small {font-size:.8rem;font-weight:400;color:#52645c}
+.discussion-builder-form .builder-field input,.discussion-builder-form .builder-field textarea,.discussion-builder-form .builder-field select {width:100%;max-width:100%;box-sizing:border-box;font:inherit;font-weight:400}
+.discussion-builder-form .builder-grid,.discussion-builder-form .builder-role-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.9rem}
+.discussion-builder-form .builder-role {min-width:0;margin:0;padding: .8rem;display:grid;align-content:start;gap:.65rem;border:1px solid #c9d2ca;border-radius:8px}
+.discussion-builder-form .builder-role legend {font-weight:650;padding:0 .3rem;max-width:100%;overflow-wrap:anywhere}
+.discussion-builder-form button {justify-self:start}
+.discussion-builder-form .builder-remove {font-size:.8rem}
+.discussion-builder-form .builder-error {color:#9c2822;line-height:1.4}
+.discussion-builder-form .builder-error:empty {display:none}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light"><title>Agent Collaboration Lab</title>
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="builder.css">
+  <script src="builder.js" defer></script><script src="case-editor.js" defer></script><script src="app.js" defer></script>
+</head>
+<body>
+  <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong></div><a class="headlink" href="#connection">Model connection</a></div></header>
+  <main>
+    <section class="chooser" aria-label="Study selection">
+      <div class="study-pick"><label for="study">Study</label><select id="study" disabled><option>Loading studies…</option></select></div>
+      <div class="tools"><button id="create-study" class="primary small" disabled>Create a study</button><button id="clone" class="quiet" disabled>Duplicate</button><button id="import" class="quiet">Import study</button><button id="export" class="quiet" disabled>Download study</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+    </section>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <section id="workspace" hidden>
+      <div class="intro"><h1 id="title"></h1><p id="description"></p></div>
+      <div class="grid">
+        <section class="panel experiment">
+          <h2>Design the study</h2>
+          <label for="case">Case to run</label><select id="case"></select>
+          <p id="case-note" class="case-note"></p>
+          <fieldset><legend>Experimental conditions</legend><div id="conditions"></div></fieldset>
+          <details id="about-edit"><summary>Title and shared context</summary><div class="detail-body"><label for="edit-title">Study title</label><input id="edit-title" type="text"><label for="context">Organization and common instructions</label><textarea id="context" rows="5"></textarea><p class="foot">Every agent receives this context.</p></div></details>
+          <details id="role-edit"><summary>Agent roles and private information <span id="role-count" class="count"></span></summary><div id="roles" class="detail-body"></div></details>
+          <details id="case-edit"><summary>Case evidence</summary><div class="detail-body"><label for="brief">Evidence all agents receive in this case</label><textarea id="brief" rows="5"></textarea><p class="foot">When changing outcomes, update the answer key in the study definition as well.</p></div></details>
+          <details id="case-tools"><summary>Case options and scoring</summary><fieldset id="case-controls" class="detail-body"><div id="case-authoring"></div></fieldset></details>
+          <button id="edit-builder" class="quiet" hidden>Edit discussion design</button>
+          <details id="pack-edit"><summary>Advanced study definition</summary><div class="detail-body"><p class="helper">The JSON contains the cases, answer keys, demonstration choices, and protocol. Apply edits before running.</p><textarea id="full-pack" rows="12" spellcheck="false" aria-label="Full study definition as JSON"></textarea><div class="json-tools"><button id="apply-json" class="quiet">Apply JSON</button><button id="discard-json" class="quiet" disabled>Discard JSON edits</button></div></div></details>
+          <p class="foot">Download your study to keep edits or share it with another student.</p>
+        </section>
+        <div class="column">
+          <section class="panel connection" id="connection">
+            <h2>Run the agents</h2>
+            <fieldset><legend>Decision source</legend><div class="mode-choice">
+              <label><input type="radio" name="run-mode" id="scripted" value="scripted" checked><span><b>Scripted demo</b><small>Fixed example choices</small></span></label>
+              <label><input type="radio" name="run-mode" id="live" value="live"><span><b>Live model</b><small>Your provider and API key</small></span></label>
+            </div></fieldset>
+            <p id="demo-hint" class="helper decision-help">Inspect a complete run without a key. Use a live model to test how agents respond to your edits.</p>
+            <div id="provider-fields" hidden>
+              <div class="provider-head"><label for="provider">API provider</label><a id="provider-doc" target="_blank" rel="noopener noreferrer" hidden>Provider guide ↗</a></div>
+              <select id="provider"></select><p id="provider-help" class="foot"></p>
+              <div id="region-field" hidden><label for="region">API region</label><select id="region"></select></div>
+              <div id="resource-field" hidden><label for="resource">Azure resource name</label><input id="resource" placeholder="e.g. campus-research" autocomplete="off" spellcheck="false"></div>
+              <label id="model-label" for="model">Model ID</label><input id="model" list="model-suggestions" autocomplete="off" spellcheck="false"><datalist id="model-suggestions"></datalist>
+              <div class="provider-head key-label"><label for="api-key">API key</label><a id="key-link" target="_blank" rel="noopener noreferrer" hidden>Get a key ↗</a></div>
+              <div class="key-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-note"><button id="clear-key" class="quiet" type="button">Clear</button></div>
+              <p id="key-note" class="foot">Your local workbench or private Codespace forwards each actor’s input to the selected provider. The key stays out of study files and run exports.</p>
+            </div>
+            <p id="budget" class="budget" aria-live="polite"></p>
+            <button id="run" class="primary run">Run scripted demo</button>
+            <div id="job-controls" hidden><progress id="job-progress" aria-label="Model call progress"></progress><button id="cancel-run" class="quiet" type="button">Cancel remaining calls</button></div>
+            <p id="run-state" class="foot" role="status" aria-live="polite"></p>
+          </section>
+          <section class="panel actor-preview"><h2>What an agent sees</h2><label for="preview-role">Preview starting information for</label><select id="preview-role"></select><div class="preview-trace" id="preview-trace"></div><p class="foot">After running, inspect a turn to see which messages had arrived.</p></section>
+        </div>
+      </div>
+      <section id="results" hidden><div class="res-head"><div><h2>Results</h2><p id="res-context"></p></div><div class="tools"><button id="download-scores" class="quiet">Scores CSV</button><button id="download-run" class="quiet">Full run JSON</button></div></div><div id="run-errors" role="alert" hidden></div>
+        <div class="table-wrap"><table id="metrics"></table></div>
+        <div class="trace"><h3>Agent dialogue</h3><p class="helper">Open a turn to inspect the action, recipients, and exact participant input.</p><div class="filters"><div><label for="trace-condition">Condition</label><select id="trace-condition"></select></div><div><label for="trace-person">Actor</label><select id="trace-person"></select></div></div><div id="events"></div></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="builder-dialog" aria-label="Discussion study designer"><div class="dialog-top"><button type="button" id="builder-close" class="quiet">Close builder</button></div><div id="discussion-builder"></div></dialog>
+</body></html>

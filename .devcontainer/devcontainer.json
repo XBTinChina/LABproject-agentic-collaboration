@@ -1,0 +1,17 @@
+{
+  "name": "Agent Collaboration Workbench",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": {
+      "label": "Agent Collaboration Workbench",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "postStartCommand": ["bash", ".devcontainer/start-workbench.sh"],
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["README.md"]
+    }
+  }
+}

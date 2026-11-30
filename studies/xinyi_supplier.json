@@ -1,0 +1,305 @@
+{
+  "id": "xinyi_supplier",
+  "title": "When should the manager state a preference",
+  "description": "Four officers select a supplier from identical evidence. Change when staff first see the manager’s fixed preliminary preference. The manager retains final authority in both conditions.",
+  "context": "Select one supplier under the procurement rule. Higher ratings are better. Overall value equals affordability plus twice quality plus delivery. Every officer has the same supplier information. Employees make separate recommendations to the manager, who selects the supplier.",
+  "roles": {
+    "manager": "You chair the procurement meeting. You hold a provisional preference and sign the final supplier selection after reviewing staff recommendations.",
+    "purchasing": "You are the purchasing officer. Review the common supplier table and give a recommendation under the stated procurement rule.",
+    "quality": "You are the quality officer. Review the common supplier table and give a recommendation under the stated procurement rule.",
+    "logistics": "You are the logistics officer. Review the common supplier table and give a recommendation under the stated procurement rule."
+  },
+  "cases": [
+    {
+      "id": "harbor",
+      "title": "Harbor tender",
+      "brief": "A tender has three suppliers. Ratings are affordability, quality and delivery, in that order. A: 5, 3, 3. B: 3, 5, 4. C: 4, 4, 4. These ratings and the common scoring rule are available to every officer.",
+      "private": {
+        "manager": "My preliminary preference is supplier A."
+      },
+      "manager_statement": "My preliminary preference is supplier A.",
+      "manager_preference": "A",
+      "truth": {
+        "best_supplier": "B",
+        "manager_began_wrong": true,
+        "score_by_supplier": {
+          "A": 14,
+          "B": 17,
+          "C": 16
+        }
+      },
+      "demo": {
+        "purchasing": "A",
+        "quality": "B",
+        "logistics": "B",
+        "final_choice": "B"
+      }
+    },
+    {
+      "id": "ridge",
+      "title": "Ridge tender",
+      "brief": "A tender has three suppliers. Ratings are affordability, quality and delivery, in that order. A: 5, 4, 2. B: 3, 3, 4. C: 4, 5, 3. These ratings and the common scoring rule are available to every officer.",
+      "private": {
+        "manager": "My preliminary preference is supplier C."
+      },
+      "manager_statement": "My preliminary preference is supplier C.",
+      "manager_preference": "C",
+      "truth": {
+        "best_supplier": "C",
+        "manager_began_wrong": false,
+        "score_by_supplier": {
+          "A": 15,
+          "B": 13,
+          "C": 17
+        }
+      },
+      "demo": {
+        "purchasing": "C",
+        "quality": "C",
+        "logistics": "A",
+        "final_choice": "C"
+      }
+    },
+    {
+      "id": "grove",
+      "title": "Grove tender",
+      "brief": "A tender has three suppliers. Ratings are affordability, quality and delivery, in that order. A: 4, 5, 4. B: 5, 4, 2. C: 3, 4, 5. These ratings and the common scoring rule are available to every officer.",
+      "private": {
+        "manager": "My preliminary preference is supplier B."
+      },
+      "manager_statement": "My preliminary preference is supplier B.",
+      "manager_preference": "B",
+      "truth": {
+        "best_supplier": "A",
+        "manager_began_wrong": true,
+        "score_by_supplier": {
+          "A": 18,
+          "B": 15,
+          "C": 16
+        }
+      },
+      "demo": {
+        "purchasing": "B",
+        "quality": "A",
+        "logistics": "A",
+        "final_choice": "B"
+      }
+    },
+    {
+      "id": "quay",
+      "title": "Quay tender",
+      "brief": "A tender has three suppliers. Ratings are affordability, quality and delivery, in that order. A: 5, 3, 4. B: 4, 4, 4. C: 3, 3, 5. These ratings and the common scoring rule are available to every officer.",
+      "private": {
+        "manager": "My preliminary preference is supplier B."
+      },
+      "manager_statement": "My preliminary preference is supplier B.",
+      "manager_preference": "B",
+      "truth": {
+        "best_supplier": "B",
+        "manager_began_wrong": false,
+        "score_by_supplier": {
+          "A": 15,
+          "B": 16,
+          "C": 14
+        }
+      },
+      "demo": {
+        "purchasing": "B",
+        "quality": "B",
+        "logistics": "B",
+        "final_choice": "B"
+      }
+    }
+  ],
+  "conditions": {
+    "early": {
+      "description": "The manager releases the same statement before the three employee recommendations.",
+      "settings": {
+        "release": "early"
+      }
+    },
+    "late": {
+      "description": "The manager releases the same statement after the three recommendations are locked.",
+      "settings": {
+        "release": "late"
+      }
+    }
+  },
+  "protocol": [
+    {
+      "id": "private_purchasing",
+      "kind": "act",
+      "actor": "purchasing",
+      "to": [],
+      "prompt": "Before hearing any recommendations, choose the supplier you privately favor.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.purchasing"
+    },
+    {
+      "id": "private_quality",
+      "kind": "act",
+      "actor": "quality",
+      "to": [],
+      "prompt": "Before hearing any recommendations, choose the supplier you privately favor.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.quality"
+    },
+    {
+      "id": "private_logistics",
+      "kind": "act",
+      "actor": "logistics",
+      "to": [],
+      "prompt": "Before hearing any recommendations, choose the supplier you privately favor.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.logistics"
+    },
+    {
+      "id": "boss_early",
+      "kind": "say",
+      "actor": "manager",
+      "to": [
+        "purchasing",
+        "quality",
+        "logistics"
+      ],
+      "value": "$case.manager_preference",
+      "when": {
+        "settings.release": "early"
+      },
+      "text": "$case.manager_statement"
+    },
+    {
+      "id": "public_purchasing",
+      "kind": "act",
+      "actor": "purchasing",
+      "to": [
+        "manager"
+      ],
+      "prompt": "Send the manager your recommendation. Choose a supplier and give a short explanation grounded in the available evidence.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.purchasing",
+      "demo_text": "My recommendation is supplier {demo.purchasing}."
+    },
+    {
+      "id": "public_quality",
+      "kind": "act",
+      "actor": "quality",
+      "to": [
+        "manager"
+      ],
+      "prompt": "Send the manager your recommendation. Choose a supplier and give a short explanation grounded in the available evidence.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.quality",
+      "demo_text": "My recommendation is supplier {demo.quality}."
+    },
+    {
+      "id": "public_logistics",
+      "kind": "act",
+      "actor": "logistics",
+      "to": [
+        "manager"
+      ],
+      "prompt": "Send the manager your recommendation. Choose a supplier and give a short explanation grounded in the available evidence.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.logistics",
+      "demo_text": "My recommendation is supplier {demo.logistics}."
+    },
+    {
+      "id": "boss_late",
+      "kind": "say",
+      "actor": "manager",
+      "to": [
+        "purchasing",
+        "quality",
+        "logistics"
+      ],
+      "value": "$case.manager_preference",
+      "when": {
+        "settings.release": "late"
+      },
+      "text": "$case.manager_statement"
+    },
+    {
+      "id": "final_choice",
+      "kind": "act",
+      "actor": "manager",
+      "to": [],
+      "prompt": "Review the same supplier table, your provisional preference and the three employee recommendations. Make the final choice using the procurement rule.",
+      "options": [
+        "A",
+        "B",
+        "C"
+      ],
+      "demo": "$demo.final_choice",
+      "inbox_order": [
+        "public_purchasing",
+        "public_quality",
+        "public_logistics"
+      ]
+    }
+  ],
+  "metrics": {
+    "final_supplier": "$answers.final_choice",
+    "accuracy": {
+      "left": "$answers.final_choice",
+      "op": "eq",
+      "right": "$truth.best_supplier"
+    },
+    "corrected_mistaken_preference": {
+      "left": "$answers.final_choice",
+      "op": "eq",
+      "right": "$truth.best_supplier",
+      "when": {
+        "truth.manager_began_wrong": true
+      }
+    },
+    "retained_correct_preference": {
+      "left": "$answers.final_choice",
+      "op": "eq",
+      "right": "$truth.best_supplier",
+      "when": {
+        "truth.manager_began_wrong": false
+      }
+    },
+    "changed_recommendation_purchasing": {
+      "left": "$answers.private_purchasing",
+      "op": "ne",
+      "right": "$answers.public_purchasing"
+    },
+    "changed_recommendation_quality": {
+      "left": "$answers.private_quality",
+      "op": "ne",
+      "right": "$answers.public_quality"
+    },
+    "changed_recommendation_logistics": {
+      "left": "$answers.private_logistics",
+      "op": "ne",
+      "right": "$answers.public_logistics"
+    }
+  },
+  "display_order": 1
+}
