@@ -16,7 +16,7 @@ Run a team of AI agents through an organizational decision. Give each role a bri
 
 > Read AGENTS.md in this repository, then follow its links for my topic. My idea is [one sentence]. Identify one organizational rule to vary, one choice an agent can genuinely make, and one group outcome I can score. Find the closest existing study and two relevant papers. Tell me what I can run today and what I would need to add. Cite the file paths and the papers' DOIs.
 
-Use an AI assistant with access to the repository, or attach the linked files and the matching study JSON. The first numbered version is **1.0.0**. The [history of VERSION](https://github.com/XBTinChina/LABproject-agentic-collaboration/commits/main/VERSION) identifies its code snapshot. For ongoing work, use the version shown in your own copy.
+Use an AI assistant with access to the repository, or attach the linked files and the matching study JSON. Browse the [fixed 1.0.0 snapshot](https://github.com/XBTinChina/LABproject-agentic-collaboration/tree/8c8cad0a4bd0866c92e7d07e70fb0e547f84e4d4) or the [history of VERSION](https://github.com/XBTinChina/LABproject-agentic-collaboration/commits/main/VERSION). For ongoing work, use the version shown in your own copy.
 
 ## Open your workbench
 

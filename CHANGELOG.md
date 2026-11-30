@@ -4,6 +4,8 @@ Dates use Hong Kong time. The project began numbered releases at 1.0.0. Earlier 
 
 ## 1.0.0 · 1 December 2026
 
+First numbered snapshot: [`8c8cad0`](https://github.com/XBTinChina/LABproject-agentic-collaboration/tree/8c8cad0a4bd0866c92e7d07e70fb0e547f84e4d4).
+
 - Students and their AI assistants can use a common institutional framework to turn a proposal into an experiment, select background literature and trace a design claim to a study file. Start with the [proposal guide](docs/proposal-guide.md) and [research reading guide](docs/research-guide.md).
 - The workbench displays its version. New run bundles and browser score tables carry `workbench_version` and can report the checked-in baseline as `workbench_commit` in a Git checkout. The command `python3 run.py --version` reads the same release number. The [version guide](docs/versions.md) explains how to identify a checkout and archive a study.
 - This release includes the existing student workbench, three runnable study packs, scripted and live modes, the discussion builder and the experiment planner.
