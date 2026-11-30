@@ -182,9 +182,10 @@ def check_mobile(browser, url):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", help="URL of an already running local test server.")
+    parser.add_argument("--browser-channel", choices=["chrome", "msedge"], help="Use an installed browser instead of bundled Chromium.")
     args = parser.parse_args()
     with local_workbench(args.url) as url, tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(channel=args.browser_channel)
         try:
             page = browser.new_page(accept_downloads=True, viewport={"width": 1360, "height": 900})
             errors, logs = [], []
