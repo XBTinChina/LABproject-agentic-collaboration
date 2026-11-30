@@ -10,6 +10,12 @@ Run a team of AI agents through an organizational decision. Give each role a bri
 
 If the Codespace starts without the workbench, run `bash .devcontainer/start-workbench.sh` in its terminal and reopen port 8765.
 
+## Turn a proposal into an experiment
+
+Choose **Plan an experiment** and describe a decision, the people involved and what might change how they act. For example, “Does announcing the manager’s preferred supplier early make employees less likely to correct a bad choice?” Compare suggested designs, then edit the prediction, primary outcome, rival explanation and what evidence would count against your prediction. Download the plan to discuss with your supervisor.
+
+Built-in suggestions work without an API key. For alternatives tailored by your model, configure **Live model** and use the planner’s model-draft button. Each request sends your idea to that provider and can incur a charge. Opening a suggested example gives you a new copy to adapt. Research predictions stay in the plan, separate from the role instructions agents see. The [student experiment guide](docs/experiment-guide.md) walks through a complete pilot and shows how to analyze each of the three proposals.
+
 ## Make your first comparison
 
 Choose the **supplier** study, select one case and both timing conditions, then click **Run scripted demo**. You can do this without an API key. Inspect an employee’s recommendation in both runs. The employee sees the manager’s opening preference in the early condition. In the late condition the recommendation is already locked when the preference arrives. The manager decides in both.

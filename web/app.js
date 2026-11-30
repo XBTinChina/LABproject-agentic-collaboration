@@ -9,7 +9,8 @@ const make = (tag, text) => {
 let studies = [], providers = [];
 let selected = 0, maxLiveCalls = 120, currentJob = null;
 let result = null, busy = false, jsonPending = false, builder = null, editingBuiltStudy = false;
-let providerOffline = false, caseEditor = null;
+let providerOffline = false, caseEditor = null, planner = null, guidedBuilder = null;
+const bundledStudies = new Map();
 const pack = () => studies[selected];
 const chosenCase = () => pack().cases.find(c => c.id === $("case").value);
 const selectedConditions = () => [...$("conditions").querySelectorAll(":checked")].map(c => c.value);
@@ -35,6 +36,14 @@ function option(value,label) {
 function conditionTitle(id) { return pack().conditions[id]?.title || pretty(id); }
 function wholeCallLimit() { return pack() ? pack().protocol.filter(s=>s.kind==="act").length * selectedConditions().length : 0; }
 function keyClear() { $("api-key").value=""; }
+function liveConnection() {
+  const selectedProvider = provider();
+  if (!live() || !selectedProvider) return null;
+  const model = $("model").value.trim(), apiKey = $("api-key").value.trim();
+  const resource = $("resource").value.trim();
+  if (!model || !apiKey || (selectedProvider.requires_resource && !resource)) return null;
+  return {provider:selectedProvider.id, model, api_key:apiKey, region:$("region").value || "", resource};
+}
 function safeError(msg) {
   const key=$("api-key").value;
   return key ? String(msg).split(key).join("[redacted]") : String(msg);
@@ -64,8 +73,7 @@ function syncButtons() {
   const ct=ready ? selectedConditions().length : 0;
   const max=wholeCallLimit();
   const p=provider();
-  const missing=live() && (!p || !$("model").value.trim() || !$("api-key").value.trim() ||
-    (p.requires_resource && !$("resource").value.trim()));
+  const missing=live() && !liveConnection();
   $("run").disabled=busy || jsonPending || !ct || (live() && (missing || max>maxLiveCalls));
   $("run").textContent=busy ? "Running…" : live() ? "Run with "+(p?.label || "provider") : "Run scripted demo";
   if(!busy) {
@@ -81,6 +89,7 @@ function syncButtons() {
   $("study").disabled=busy || jsonPending || !ready;
   $("import").disabled=busy || jsonPending;
   $("create-study").disabled=busy || jsonPending || !builder;
+  $("plan-experiment").disabled=busy || jsonPending || !planner;
   $("discard-json").disabled=busy || !jsonPending;
   $("apply-json").disabled=busy || !jsonPending;
   $("full-pack").disabled=busy; $("case-controls").disabled=busy || jsonPending;
@@ -285,7 +294,7 @@ async function runSelected() {
   if(busy||$("run").disabled)return;
   const p=copy(pack()), caseId=chosenCase().id, conditions=selectedConditions();
   const mode=live()?"live":"scripted";
-  const connection=mode==="live"?{provider:provider().id,model:$("model").value.trim(),api_key:$("api-key").value.trim(),region:$("region").value||"",resource:$("resource").value.trim()}:null;
+  const connection=liveConnection();
   const details=mode==="live"?{id:provider().id,label:provider().label,model:connection.model,region:connection.region}:null;
   busy=true;result=null;$("results").hidden=true;syncButtons();notice();$("run-state").textContent=mode==="live"?"Starting the live run…":"Running the example…";
   try {
@@ -318,11 +327,15 @@ $("brief").addEventListener("input",()=>{chosenCase().brief=$("brief").value;$("
 $("full-pack").addEventListener("input",()=>{jsonPending=true;invalidate(false);notice("Apply your JSON edits to run or download the revised study.");});
 $("apply-json").addEventListener("click",async()=>{try{await applyPack(JSON.parse($("full-pack").value),false);notice("Study changes applied.");}catch(e){notice(e.message,true);}});
 $("discard-json").addEventListener("click",()=>{showJSON();syncButtons();notice("Unapplied JSON edits discarded.");});
-$("clone").addEventListener("click",()=>{
-  const p=copy(pack()), old=p.id, ids=new Set(studies.map(s=>s.id));let n=1;
+function addStudyCopy(source) {
+  const p=copy(source), old=p.id, ids=new Set(studies.map(s=>s.id));let n=1;
   while(ids.has(old+"_copy_"+n))n++;
   const built=supportsForm(p); p.id=old+"_copy_"+n;p.title=p.title+" (copy "+n+")";if(built)p.study_builder.title=p.title;studies.push(p);selected=studies.length-1;showChoices();renderStudy();
-  if(built){editingBuiltStudy=true;builder.load(p);$("builder-dialog").showModal();}
+  return p;
+}
+$("clone").addEventListener("click",()=>{
+  const p=addStudyCopy(pack()), built=supportsForm(p);
+  if(built){editingBuiltStudy=true;builder.load(p);showBuilder(false);}
   else{$("about-edit").open=true;$("edit-title").focus();$("edit-title").select();}
   notice("Study duplicated. Download this copy to keep it.");
 });
@@ -347,13 +360,36 @@ $("trace-condition").addEventListener("change",renderPeople);$("trace-person").a
 $("download-run").addEventListener("click",()=>download(result,[result.study.id,result.case,result.mode,"results.json"].join("-")));
 $("download-scores").addEventListener("click",()=>download(scoresCSV(),[result.study.id,result.case,result.mode,"scores.csv"].join("-"),"text/csv;charset=utf-8"));
 $("builder-close").addEventListener("click",()=>$("builder-dialog").close());
+$("plan-experiment").addEventListener("click",()=>planner?.open());
+function showBuilder(guided) {
+  $("discussion-builder").hidden = guided;
+  $("guided-builder").hidden = !guided;
+  $("builder-dialog").showModal();
+}
+function openGuidedDiscussion() {
+  if (!guidedBuilder) {
+    guidedBuilder = window.DiscussionBuilder.mount($("guided-builder"), async p => {
+      await applyPack(p, true);
+      $("builder-dialog").close();
+      guidedBuilder = null;
+      $("guided-builder").replaceChildren();
+      notice("Discussion study created. Check the case and scoring before your pilot.");
+    });
+    // Keep researcher-written plans out of participant materials. The scaffold uses a fictional case.
+    const example = window.DiscussionBuilder.example();
+    example.rule = "vote";
+    guidedBuilder.load(window.DiscussionBuilder.compile(example));
+    $("guided-builder").querySelector("h2").id = "guided-discussion-title";
+  }
+  showBuilder(true);
+}
 $("create-study").addEventListener("click",()=>{
   if(!builder)return;
   if(editingBuiltStudy && builder.reset)builder.reset();
-  editingBuiltStudy=false;$("builder-dialog").showModal();
+  editingBuiltStudy=false;showBuilder(false);
 });
 $("edit-builder").addEventListener("click",()=>{
-  if(!builder?.load)return;builder.load(pack());editingBuiltStudy=true;$("builder-dialog").showModal();
+  if(!builder?.load)return;builder.load(pack());editingBuiltStudy=true;showBuilder(false);
 });
 async function start() {
   try{
@@ -382,6 +418,39 @@ async function start() {
     const [list,catalog]=await Promise.allSettled([request("api/studies"),request("api/providers")]);
     if(list.status==="rejected")throw list.reason;
     studies=list.value.studies;
+    for (const source of studies) bundledStudies.set(source.id, copy(source));
+    if (window.ExperimentPlanner && window.DesignOptions) {
+      planner = window.ExperimentPlanner.mount({
+        catalog: window.DesignOptions,
+        getConnection: liveConnection,
+        getModelName: () => (provider()?.label || "") + " " + $("model").value.trim(),
+        openSettings: () => {
+          $("connection").scrollIntoView({block:"center"});
+          if ($("live").disabled || providerOffline) {
+            notice("Live model settings are unavailable. The planner can still suggest designs from the built-in protocols.");
+            $("plan-experiment").focus();
+          } else {
+            if (!live()) { $("live").checked = true; modeChange(); }
+            $("provider").focus();
+            notice("Choose a provider and enter your key, then reopen Plan an experiment. Your drafts stay in this tab.");
+          }
+        },
+        askModel: (idea, connection) => request("api/design",{idea,connection}),
+        getExampleTitle: id => bundledStudies.get(id)?.title,
+        openStarter: id => {
+          if (id === "builder") {
+            openGuidedDiscussion();
+            return;
+          }
+          const source = bundledStudies.get(id);
+          if (!source) { notice("This example is unavailable.", true); return; }
+          addStudyCopy(source);
+          $("case").focus();
+          notice("Opened a fresh copy of the example. Adapt its cases and scoring to your plan. Reopen the planner to see your draft.");
+        },
+        download
+      });
+    }
     if(catalog.status==="fulfilled"){
       providers=catalog.value.providers||[];
       maxLiveCalls=Number(catalog.value.max_live_calls)||120;

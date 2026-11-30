@@ -91,11 +91,8 @@ def _usage(value, fields):
             if type(value.get(key)) is int and 0 <= value[key] < 2**53}
 
 
-class ParticipantProvider:
-    system_prompt = SYSTEM_PROMPT + (
-        ' Example JSON format: {"value":"<one of this turn\'s options>",'
-        '"text":"<your message>"}'
-    )
+class JSONProvider:
+    """Request-scoped transport shared by participant and design requests."""
 
     def __init__(self, config):
         if not isinstance(config, dict):
@@ -178,7 +175,7 @@ class ParticipantProvider:
         except (ValueError, UnicodeError, RecursionError):
             raise ProviderError("The provider returned an unreadable response.") from None
 
-    def __call__(self, observation):
+    def json_reply(self, observation):
         response = self._read(self._request(observation))
         try:
             if self.provider == "gemini":
@@ -204,19 +201,33 @@ class ParticipantProvider:
                 finish = choice.get("finish_reason")
                 content = choice["message"]["content"]
             if finish in ("MAX_TOKENS", "length"):
-                raise ProviderError("The model reached its output limit. Try a shorter case or a less verbose model.")
+                raise ProviderError("The model reached its output limit. Try a shorter input or a less verbose model.")
             if finish not in (None, "STOP", "stop"):
-                raise ProviderError("The provider did not return a completed decision for this turn.")
+                raise ProviderError("The provider did not finish its response.")
             if not isinstance(content, str) or self._key in content:
-                raise ProviderError("The provider did not return a usable participant response.")
+                raise ProviderError("The provider did not return a usable response.")
             reply = json.loads(content)
-            if not (isinstance(reply, dict) and isinstance(reply.get("value"), str) and isinstance(reply.get("text"), str)):
-                raise ProviderError("The model must return a JSON choice and message.")
+            if not isinstance(reply, dict):
+                raise ProviderError("The model must return a JSON object.")
         except ProviderError:
             raise
         except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
-            raise ProviderError("The provider returned no usable JSON choice and message.") from None
+            raise ProviderError("The provider returned no usable JSON object.") from None
         audit = {"usage": usage}
         if isinstance(version, str) and MODEL_ID.fullmatch(version) and self._key not in version:
             audit["provider_model"] = version
+        return reply, audit
+
+
+class ParticipantProvider(JSONProvider):
+    system_prompt = SYSTEM_PROMPT + (
+        ' Example JSON format: {"value":"<one of this turn\'s options>",'
+        '"text":"<your message>"}'
+    )
+
+    def __call__(self, observation):
+        reply, audit = self.json_reply(observation)
+        if not all(isinstance(reply.get(field), str) and self._key not in reply[field]
+                   for field in ("value", "text")):
+            raise ProviderError("The model must return a JSON choice and message.")
         return {"value": reply["value"], "text": reply["text"], "_audit": audit}

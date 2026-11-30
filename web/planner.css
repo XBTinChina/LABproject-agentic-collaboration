@@ -1,0 +1,114 @@
+#planner-dialog {
+  width: min(780px, calc(100% - 24px));
+}
+
+.plan-header, .plan-actions {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.plan-header {
+  justify-content: space-between;
+}
+
+.plan-header h2 {
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.15 var(--serif);
+  color: #163a30;
+  margin: 0;
+}
+
+.plan-header button {
+  flex: none;
+}
+
+.plan-intro {
+  color: #435750;
+  line-height: 1.55;
+  max-width: 68ch;
+}
+
+.plan-intro a {
+  color: var(--jade);
+  text-underline-offset: 2px;
+}
+
+.plan-actions {
+  flex-wrap: wrap;
+  margin-top: .9rem;
+}
+
+.plan-actions .primary {
+  margin: 0;
+  padding: 9px 14px;
+}
+
+.plan-link {
+  background: transparent;
+  border: 0;
+  color: var(--jade);
+  padding: 2px;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.plan-help, #plan-source {
+  margin: .45rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+
+.plan-status {
+  font-size: .86rem;
+  line-height: 1.45;
+  color: var(--jade);
+}
+
+.plan-status:empty {
+  display: none;
+}
+
+.plan-status.error {
+  color: #8d3021;
+}
+
+#plan-output {
+  border-top: 1px solid var(--edge);
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+}
+
+#plan-output h3 {
+  margin: 0 0 .8rem;
+  color: #254537;
+  font-size: 1.18rem;
+}
+
+#plan-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+}
+
+#plan-fields > div:first-child {
+  grid-column: 1 / -1;
+}
+
+#plan-fields textarea {
+  min-height: 6.2rem;
+}
+
+.plan-starter {
+  margin: 1.25rem 0 .6rem;
+  padding: .8rem .9rem;
+  border-left: 3px solid #73a08b;
+  background: #edf3ed;
+  line-height: 1.5;
+  font-size: .88rem;
+}
+
+@media (max-width: 600px) {
+  #plan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

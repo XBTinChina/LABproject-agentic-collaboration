@@ -11,6 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from design_advisor import DesignAdvisor
 from engine import ParticipantCallError, run_pair, run_study, validate_pack
 from providers import ParticipantProvider, provider_catalog
 
@@ -107,7 +108,18 @@ def execute_run(pack, case, conditions, mode, provider, call_limit):
 
 def acquire_live_slot():
     if not LIVE_SLOT.acquire(blocking=False):
-        raise BlockingIOError("A live run is already active in this workbench. Wait for it to finish.")
+        raise BlockingIOError("A provider request is already active in this workbench. Wait for it to finish.")
+
+
+def request_design(body):
+    if not isinstance(body, dict) or set(body) != {"idea", "connection"}:
+        raise ParticipantCallError("Enter the research idea and your provider connection details.")
+    advisor = DesignAdvisor(body["connection"])
+    acquire_live_slot()
+    try:
+        return advisor.draft(body["idea"])
+    finally:
+        LIVE_SLOT.release()
 
 
 def run_request(body, pack):
@@ -294,7 +306,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             return
         match = JOB_ROUTE.fullmatch(self.path)
         cancel_job = bool(match and match.group(2))
-        if self.path not in {"/api/validate", "/api/run", "/api/jobs"} and not cancel_job:
+        if self.path not in {"/api/validate", "/api/run", "/api/jobs", "/api/design"} and not cancel_job:
             self.send_payload(404, {"error": "Page not found."})
             return
         if self.headers.get_content_type() != "application/json":
@@ -309,13 +321,16 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if cancel_job:
                 self.send_job(match.group(1), cancel=True)
                 return
-            pack = checked_pack(body)
-            if self.path == "/api/jobs":
-                result = start_job(body, pack)
-            elif self.path == "/api/validate":
-                result = {"valid": True}
+            if self.path == "/api/design":
+                result = request_design(body)
             else:
-                result = run_request(body, pack)
+                pack = checked_pack(body)
+                if self.path == "/api/jobs":
+                    result = start_job(body, pack)
+                elif self.path == "/api/validate":
+                    result = {"valid": True}
+                else:
+                    result = run_request(body, pack)
         except BlockingIOError as error:
             self.send_payload(409, {"error": str(error)})
             return
@@ -323,7 +338,9 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self.send_payload(400, {"error": str(error)})
             return
         except (ValueError, TypeError, KeyError, IndexError, RecursionError) as error:
-            self.send_payload(400, {"error": f"Could not use this study. {error}"})
+            message = ("Could not read the design request." if self.path == "/api/design"
+                       else f"Could not use this study. {error}")
+            self.send_payload(400, {"error": message})
             return
         except Exception:
             self.send_payload(500, {"error": "The workbench encountered an unexpected error."})

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light"><title>Agent Collaboration Lab</title>
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="builder.css">
-  <script src="builder.js" defer></script><script src="case-editor.js" defer></script><script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="builder.css"><link rel="stylesheet" href="planner.css">
+  <script src="builder.js" defer></script><script src="case-editor.js" defer></script>
+  <script src="design-options.js" defer></script><script src="planner.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
   <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong></div><a class="headlink" href="#connection">Model connection</a></div></header>
   <main>
     <section class="chooser" aria-label="Study selection">
       <div class="study-pick"><label for="study">Study</label><select id="study" disabled><option>Loading studies…</option></select></div>
-      <div class="tools"><button id="create-study" class="primary small" disabled>Create a study</button><button id="clone" class="quiet" disabled>Duplicate</button><button id="import" class="quiet">Import study</button><button id="export" class="quiet" disabled>Download study</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+      <div class="tools"><button id="plan-experiment" class="primary small" disabled>Plan an experiment</button><button id="create-study" class="quiet" disabled>Create a study</button><button id="clone" class="quiet" disabled>Duplicate</button><button id="import" class="quiet">Import study</button><button id="export" class="quiet" disabled>Download study</button><input id="file" type="file" accept=".json,application/json" hidden></div>
     </section>
     <div id="notice" role="status" aria-live="polite"></div>
     <section id="workspace" hidden>
@@ -62,5 +63,24 @@
       </section>
     </section>
   </main>
-  <dialog id="builder-dialog" aria-label="Discussion study designer"><div class="dialog-top"><button type="button" id="builder-close" class="quiet">Close builder</button></div><div id="discussion-builder"></div></dialog>
+  <dialog id="planner-dialog" aria-labelledby="plan-heading">
+    <div class="plan-header"><h2 id="plan-heading">Plan an experiment</h2><button type="button" id="plan-close" class="quiet">Close planner</button></div>
+    <p class="plan-intro">Describe a decision your agents face and what you think might change it. Compare possible designs, then write down what would change your mind. <a href="https://github.com/XBTinChina/LABproject-agentic-collaboration/blob/main/docs/experiment-guide.md" target="_blank" rel="noopener noreferrer">Worked example and student guide</a></p>
+    <label for="plan-idea">Your research idea</label>
+    <textarea id="plan-idea" rows="3" maxlength="3000" autofocus aria-describedby="plan-idea-hint" placeholder="Does a manager announcing a favourite supplier make it harder for employees to correct a poor choice?"></textarea>
+    <p id="plan-idea-hint" class="foot">In 10 to 3,000 characters, give a fictional setting, a decision and one thing you could vary.</p>
+    <div class="plan-actions"><button id="plan-suggest" type="button" class="primary">Suggest designs</button><button id="plan-live" type="button" class="quiet" disabled>Ask my model · 1 call</button></div>
+    <p class="foot plan-help">Suggest designs matches your idea to the built-in protocols, free of charge. <span id="plan-provider-hint"></span> <button id="plan-connection" type="button" class="plan-link">Model settings</button></p>
+    <p id="plan-status" class="plan-status" role="status"></p>
+    <section id="plan-output" aria-labelledby="plan-draft-heading" hidden>
+      <h3 id="plan-draft-heading">Your design drafts</h3>
+      <label for="plan-choice">Choose a design to edit</label><select id="plan-choice"></select>
+      <p id="plan-source" class="foot"></p>
+      <div id="plan-fields"></div>
+      <p id="plan-starter" class="plan-starter"></p>
+      <div class="plan-actions"><button type="button" id="plan-download" class="primary">Download plan</button><button type="button" id="plan-use" class="quiet"></button></div>
+      <p class="foot">The plan is a researcher’s worksheet. Download the Markdown file to keep your edits after refreshing. Only the runnable study supplies instructions to agents.</p>
+    </section>
+  </dialog>
+  <dialog id="builder-dialog" aria-label="Discussion study designer"><div class="dialog-top"><button type="button" id="builder-close" class="quiet">Close builder</button></div><div id="discussion-builder"></div><div id="guided-builder" hidden></div></dialog>
 </body></html>

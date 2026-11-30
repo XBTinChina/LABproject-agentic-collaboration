@@ -18,6 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 FAKE_KEY = "dummy-browser-smoke-key"
 CUSTOM_TITLE = "Student accessibility committee"
+SUPPLIER_IDEA = "Does a manager stating a supplier preference early or late affect correction of a mistaken choice?"
 
 
 @contextmanager
@@ -108,6 +109,106 @@ def check_student_setup(page, directory):
     return json.loads(download_bytes(page, "#export", directory))
 
 
+def check_experiment_planner(page, directory):
+    supplier = json.loads((ROOT / "studies" / "xinyi_supplier.json").read_text(encoding="utf-8"))
+    prediction = "A late announcement will increase the fraction of mistaken preferences corrected."
+    falsifier = "An equal or lower correction rate in the late condition contradicts my prediction."
+    page.locator("#plan-experiment").click()
+    dialog = page.locator("#planner-dialog")
+    expect(dialog).to_be_visible()
+    page.locator("#plan-idea").fill(SUPPLIER_IDEA)
+    page.locator("#plan-suggest").click()
+    choice = page.locator("#plan-choice")
+    expect(choice).to_be_visible()
+    assert choice.locator("option").count() >= 2
+    page.locator("#plan-prediction").fill(prediction)
+    page.locator("#plan-falsifier").fill(falsifier)
+    choice.select_option(index=1)
+    choice.select_option(index=0)
+    expect(page.locator("#plan-falsifier")).to_have_value(falsifier)
+    page.locator("#plan-close").click()
+    expect(page.locator("#title")).to_have_text(CUSTOM_TITLE)
+    page.locator("#plan-experiment").click()
+    expect(page.locator("#plan-prediction")).to_have_value(prediction)
+    markdown = download_bytes(page, "#plan-download", directory).decode("utf-8")
+    assert all(value in markdown for value in (SUPPLIER_IDEA, prediction, falsifier))
+
+    page.locator("#plan-use").click()
+    expect(dialog).to_be_hidden()
+    copied = json.loads(download_bytes(page, "#export", directory))
+    assert copied["id"] != supplier["id"]
+    assert copied["protocol"] == supplier["protocol"] and copied["cases"] == supplier["cases"]
+    assert copied["conditions"] == supplier["conditions"]
+    run_demo(page)
+    report = json.loads(download_bytes(page, "#download-run", directory))
+    assert {run["condition"] for run in report["runs"]} == {"early", "late"}
+    assert all(run["status"] == "complete" for run in report["runs"])
+
+
+def check_live_planner(page, directory):
+    idea = "How does the communication route affect whether a team chooses an accessible venue?"
+    card = {
+        "id": "discussion_route", "title": "Compare two team communication routes",
+        "question": "How does routing affect the team's final choice?",
+        "contrast": "Compare open discussion with messages routed through the leader.",
+        "prediction": "Open discussion will improve accuracy.", "outcome": "Fraction correct.",
+        "controls": "Hold tasks and roles fixed.", "check": "Inspect what each role received.",
+        "rival": "One member can solve the task alone.", "falsifier": "Open discussion performs worse.",
+        "analysis": "Compare paired team outcomes by case.", "pilot": "Try one fictional case.",
+    }
+    received = []
+
+    def mock_design(route):
+        data = route.request.post_data_json
+        received.append(data)
+        route.fulfill(json={"designs": [card, {**card, "id": "manual", "title": "Vary option order"}]})
+
+    page.route("**/api/design", mock_design)
+    try:
+        page.locator("#live").check()
+        page.locator("#provider").select_option("openai")
+        page.locator("#model").fill("test-design-model")
+        page.locator("#api-key").fill(FAKE_KEY)
+        page.locator("#plan-experiment").click()
+        page.locator("#plan-idea").fill(idea)
+        with page.expect_response(lambda response: response.url.endswith("/api/design")):
+            page.locator("#plan-live").click()
+        expect(page.locator("#plan-question")).to_have_value(card["question"])
+        assert len(received) == 1
+        assert set(received[0]) == {"idea", "connection"}
+        assert received[0]["idea"] == idea
+        assert received[0]["connection"]["api_key"] == FAKE_KEY
+        assert received[0]["connection"]["model"] == "test-design-model"
+        prediction = "Private ballots will preserve the access officer's influence on the final choice."
+        page.locator("#plan-prediction").fill(prediction)
+        markdown = download_bytes(page, "#plan-download", directory).decode("utf-8")
+        assert card["question"] in markdown and prediction in markdown and FAKE_KEY not in markdown
+
+        choice = page.locator("#plan-choice")
+        guided = choice.input_value()
+        manual = choice.locator("option").filter(has_text="Vary option order")
+        choice.select_option(manual.get_attribute("value"))
+        expect(page.locator("#plan-use")).to_be_hidden()
+        choice.select_option(guided)
+        expect(page.locator("#plan-prediction")).to_have_value(prediction)
+        page.locator("#plan-use").click()
+        builder = page.locator("#guided-builder")
+        expect(builder).to_be_visible()
+        builder.get_by_role("button", name="Use this study").click()
+        expect(page.locator("#builder-dialog")).to_be_hidden()
+        exported = download_bytes(page, "#export", directory).decode("utf-8")
+        assert all(value not in exported for value in (idea, prediction, FAKE_KEY))
+        pack = json.loads(exported)
+        settings = pack["study_builder"]
+        assert len(pack["roles"]) == 3 and settings["rule"] == "vote"
+        assert settings["rounds"] == 2 and settings["routing"] == "compare"
+        assert set(pack["conditions"]) == {"open", "routed"}
+        page.locator("#scripted").check()
+        expect(page.locator("#api-key")).to_have_value("")
+    finally:
+        page.unroute("**/api/design", mock_design)
+
+
 def check_connections(page, directory):
     # Intercept model-run requests at the browser boundary. A dummy key never
     # reaches a provider, even if a developer has valid keys in their shell.
@@ -173,6 +274,13 @@ def check_mobile(browser, url):
         mobile.locator("#create-study").click()
         expect(mobile.locator("#builder-dialog")).to_be_visible()
         mobile.locator("#builder-close").click()
+        mobile.locator("#plan-experiment").click()
+        expect(mobile.locator("#planner-dialog")).to_be_visible()
+        mobile.locator("#plan-idea").fill(SUPPLIER_IDEA)
+        mobile.locator("#plan-suggest").click()
+        expect(mobile.locator("#plan-prediction")).to_be_visible()
+        assert mobile.locator("#planner-dialog").evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+        mobile.locator("#plan-close").click()
         run_demo(mobile)
         assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     finally:
@@ -195,11 +303,13 @@ def main():
             page.goto(url)
             custom = check_student_setup(page, Path(temp))
             assert set(custom["conditions"]) == {"open", "routed"}
+            check_experiment_planner(page, Path(temp))
+            check_live_planner(page, Path(temp))
             check_connections(page, Path(temp))
             assert not errors, errors
             assert all(FAKE_KEY not in message for message in logs)
             check_mobile(browser, url)
-            print("Passed Chromium student flows, five provider forms, exports, and the mobile layout.")
+            print("Passed Chromium study planning, model suggestions, student runs, five provider forms, exports, and mobile.")
         finally:
             browser.close()
 
