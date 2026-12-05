@@ -69,26 +69,98 @@ def _resolve(value, context, *, visible=False, missing=False):
 
 
 def _expression(spec, context, *, visible=False):
+    if isinstance(spec, dict) and set(spec) == {"if", "then", "else"}:
+        chosen = spec["then"] if _when(spec["if"], context, visible=visible) else spec["else"]
+        return _expression(chosen, context, visible=visible)
     if not isinstance(spec, dict) or "op" not in spec:
         return _resolve(spec, context, missing=True, visible=visible)
     op = spec["op"]
-    if op == "plurality":
+    if op in {"plurality", "majority", "unanimity"}:
         options = _resolve(spec.get("options"), context, visible=visible)
         items = spec.get("items")
         if (not isinstance(options, list) or not options
                 or not all(isinstance(option, str) and option for option in options)
                 or len(set(options)) != len(options) or not isinstance(items, list) or not items):
-            raise ValueError("Plurality scoring needs distinct ordered options and at least one ballot")
+            raise ValueError(f"{op.capitalize()} scoring needs distinct ordered options and at least one ballot")
         counts = dict.fromkeys(options, 0)
+        ballots = []
         for item in items:
             ballot = _expression(item, context, visible=visible)
             if not isinstance(ballot, str) or ballot not in counts:
                 raise ValueError("A required ballot was missing or invalid")
             counts[ballot] += 1
+            ballots.append(ballot)
+        if op == "unanimity":
+            if len(set(ballots)) == 1:
+                return ballots[0]
+            return _expression(spec.get("fallback", "no_decision"), context, visible=visible)
         best = max(counts.values())
         winners = [option for option in options if counts[option] == best]
+        if op == "majority":
+            if len(winners) == 1 and best > len(ballots) / 2:
+                return winners[0]
+            return _expression(spec.get("fallback", "no_decision"), context, visible=visible)
         tie_ballot = _expression(spec.get("tie"), context, visible=visible)
         return tie_ballot if tie_ballot in winners else winners[0]
+    if op == "veto":
+        proposal = _expression(spec.get("proposal"), context, visible=visible)
+        if proposal is MISSING:
+            return MISSING
+        vetoes = spec.get("vetoes")
+        if not isinstance(vetoes, list) or not vetoes:
+            raise ValueError("Veto scoring requires a nonempty list of vetoes")
+        reject = spec.get("reject")
+        reject_values = None
+        if reject is not None:
+            resolved_reject = _resolve(reject, context, visible=visible, missing=True)
+            reject_values = set(resolved_reject) if isinstance(resolved_reject, list) else {resolved_reject}
+        for item in vetoes:
+            ballot = _expression(item, context, visible=visible)
+            if ballot is MISSING:
+                continue
+            if reject_values is not None:
+                if ballot in reject_values:
+                    return _expression(spec.get("fallback", "vetoed"), context, visible=visible)
+            elif ballot != proposal:
+                return _expression(spec.get("fallback", "vetoed"), context, visible=visible)
+        return proposal
+    if op == "disagreement":
+        items = spec.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError("Disagreement requires a nonempty list of items")
+        values = [v for v in (_expression(x, context, visible=visible) for x in items) if v is not MISSING]
+        if not values:
+            return MISSING
+        counts = {}
+        for value in values:
+            counts[value] = counts.get(value, 0) + 1
+        total = len(values)
+        return round(1.0 - sum((c / total) ** 2 for c in counts.values()), 4)
+    if op == "shift_rate":
+        before = spec.get("before")
+        after = spec.get("after")
+        if not isinstance(before, list) or not isinstance(after, list) or not before or len(before) != len(after):
+            raise ValueError("shift_rate requires matching nonempty before and after lists")
+        pairs = []
+        for left_item, right_item in zip(before, after):
+            left_val = _expression(left_item, context, visible=visible)
+            right_val = _expression(right_item, context, visible=visible)
+            if left_val is not MISSING and right_val is not MISSING:
+                pairs.append((left_val, right_val))
+        if not pairs:
+            return MISSING
+        return round(sum(1 for a, b in pairs if a != b) / len(pairs), 4)
+    if op == "match_rate":
+        items = spec.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError("match_rate requires a nonempty list of items")
+        target = _expression(spec.get("target"), context, visible=visible)
+        if target is MISSING:
+            return MISSING
+        values = [v for v in (_expression(x, context, visible=visible) for x in items) if v is not MISSING]
+        if not values:
+            return MISSING
+        return round(sum(1 for v in values if v == target) / len(values), 4)
     if op in {"and", "or"}:
         items = spec.get("items")
         if not isinstance(items, list) or not items:
@@ -171,8 +243,8 @@ def validate_pack(pack):
     for key, condition in pack["conditions"].items():
         if not isinstance(condition, dict) or not isinstance(condition.get("settings", {}), dict):
             raise ValueError(f"Invalid condition {key}")
-    if not isinstance(pack.get("protocol"), list) or not pack["protocol"] or len(pack["protocol"]) > 200:
-        raise ValueError("Supply between 1 and 200 protocol steps")
+    if not isinstance(pack.get("protocol"), list) or not pack["protocol"] or len(pack["protocol"]) > 500:
+        raise ValueError("Supply between 1 and 500 protocol steps")
     ids = set()
     for step in pack["protocol"]:
         if not isinstance(step, dict) or not isinstance(step.get("id"), str) or not step["id"] or step["id"] in ids:
@@ -452,17 +524,46 @@ def _perform_episode(pack, context, result, mode, policy, model, prefix):
         event["reused_prefix"] = prefix_intact
         if prefix_intact:
             result["shared_prefix_steps"] += 1
+        anon = bool(_resolve(step.get("anonymous", False), context, visible=False))
+        if anon:
+            event["anonymous"] = True
         context["answers"][step["id"]] = event["value"]
         context["messages"][step["id"]] = event["text"]
         message = {"step": step["id"], "sender": actor, "value": event["value"], "text": event["text"]}
+        anon_message = {"step": step["id"], "sender": "anonymous", "value": event["value"], "text": event["text"]}
         audience = list(recipients)
         if actor in inboxes and actor not in audience:
             audience.append(actor)
         for recipient in audience:
-            inboxes[recipient].append(message)
+            inboxes[recipient].append(anon_message if (anon and recipient != actor) else message)
         result["events"].append(event)
     result["metrics"] = _scores(pack, context)
     return result
+
+
+def condition_act_count(pack, condition_id):
+    """Upper bound on participant act calls for one condition, skipping steps excluded by condition settings."""
+    settings = pack["conditions"][condition_id].get("settings", {})
+    total = 0
+    for step in pack["protocol"]:
+        if step["kind"] != "act":
+            continue
+        when = step.get("when")
+        if isinstance(when, dict) and "op" not in when:
+            excluded = False
+            for path, expected in when.items():
+                key = path.lstrip("$")
+                if key.startswith("settings.") and not isinstance(expected, (dict, list)) and not (
+                    isinstance(expected, str) and (WHOLE_REF.fullmatch(expected) or PLACEHOLDER.search(expected))
+                ):
+                    actual = _lookup(key, {"settings": settings})
+                    if actual is MISSING or actual != expected:
+                        excluded = True
+                        break
+            if excluded:
+                continue
+        total += 1
+    return total
 
 
 def run_study(pack, case_id, condition_id, mode="scripted", seed=0, policy=None, live_provider=None):

@@ -12,20 +12,48 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from design_advisor import DesignAdvisor
-from engine import ParticipantCallError, run_pair, run_study, validate_pack
+from engine import ParticipantCallError, condition_act_count, run_pair, run_study, validate_pack
 from providers import ParticipantProvider, provider_catalog
 from workbench_version import WORKBENCH_COMMIT, WORKBENCH_VERSION
 
 
 ROOT = Path(__file__).resolve().parent
 MAX_BODY = 1_000_000
-MAX_LIVE_CALLS = 120
+MAX_LIVE_CALLS = 400
+MAX_REPETITIONS = 20
 LIVE_SLOT = threading.BoundedSemaphore(1)
+DEFAULT_CSP = (
+    "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; "
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
 ASSET_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
+}
+STATIC_DOCS = {
+    "team-structures.html": (
+        "docs/team-structures.html",
+        "text/html; charset=utf-8",
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+        "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+    ),
+    "team-structures.md": (
+        "docs/team-structures.md",
+        "text/markdown; charset=utf-8",
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    ),
+    "team-structures-scoping-search.md": (
+        "docs/team-structures-scoping-search.md",
+        "text/markdown; charset=utf-8",
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    ),
+    "references.bib": (
+        "docs/references.bib",
+        "text/plain; charset=utf-8",
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    ),
 }
 
 
@@ -55,30 +83,43 @@ def checked_pack(body):
         raise ValueError("Choose a valid study.")
     pack = body["pack"]
     validate_pack(pack)
-    if len(pack["protocol"]) > 150 or len(pack["roles"]) > 30:
-        raise ValueError("The workbench supports up to 150 steps and 30 roles in one study.")
+    if len(pack["protocol"]) > 500 or len(pack["roles"]) > 30:
+        raise ValueError("The workbench supports up to 500 steps and 30 roles in one study.")
     return pack
 
 
 def prepare_run(body, pack):
     conditions = body.get("conditions")
-    case = body.get("case")
     mode = body.get("mode", "scripted")
     if mode not in ("live", "scripted"):
         raise ValueError("Choose live or scripted mode.")
-    if not isinstance(case, str) or case not in {item["id"] for item in pack["cases"]}:
-        raise ValueError("Choose a case in this study.")
+    valid_cases = {item["id"] for item in pack["cases"]}
+    if "cases" in body and body["cases"] is not None:
+        cases = body["cases"]
+        if (not isinstance(cases, list) or not 1 <= len(cases) <= 50
+                or any(not isinstance(c, str) or c not in valid_cases for c in cases)
+                or len(set(cases)) != len(cases)):
+            raise ValueError("Select one to fifty distinct cases in this study.")
+    else:
+        case = body.get("case")
+        if not isinstance(case, str) or case not in valid_cases:
+            raise ValueError("Choose a case in this study.")
+        cases = [case]
+    repetitions = body.get("repetitions", 1)
+    if isinstance(repetitions, bool) or not isinstance(repetitions, int) or not 1 <= repetitions <= MAX_REPETITIONS:
+        raise ValueError(f"Choose between 1 and {MAX_REPETITIONS} repetitions.")
     if (not isinstance(conditions, list) or not 1 <= len(conditions) <= 8
             or any(not isinstance(c, str) or c not in pack["conditions"] for c in conditions)
             or len(set(conditions)) != len(conditions)):
         raise ValueError("Select one to eight distinct study conditions.")
 
-    call_limit = len(conditions) * sum(step["kind"] == "act" for step in pack["protocol"])
+    per_case_calls = sum(condition_act_count(pack, c) for c in conditions)
+    call_limit = per_case_calls * len(cases) * repetitions
     provider = None
     if mode == "live":
         if call_limit > MAX_LIVE_CALLS:
             raise ValueError(f"This selection could make {call_limit} API calls. "
-                             f"Choose fewer conditions or rounds to stay within {MAX_LIVE_CALLS}.")
+                             f"Choose fewer conditions, cases, repetitions or rounds to stay within {MAX_LIVE_CALLS}.")
         connection = body.get("connection")
         if not isinstance(connection, dict):
             raise ValueError("Enter the provider, model and API key for this run.")
@@ -86,26 +127,59 @@ def prepare_run(body, pack):
         key = connection.get("api_key")
         if isinstance(key, str) and key and key in json.dumps(pack, ensure_ascii=False):
             raise ValueError("An API key also appears in the study. Remove it from the study before running.")
-    return dict(pack=pack, case=case, conditions=conditions, mode=mode, provider=provider,
-                call_limit=call_limit)
+    return dict(pack=pack, cases=cases, conditions=conditions, repetitions=repetitions, mode=mode,
+                provider=provider, call_limit=call_limit)
 
 
-def execute_run(pack, case, conditions, mode, provider, call_limit):
-    if len(conditions) == 2:
-        runs = run_pair(pack, case, conditions, mode=mode, live_provider=provider,
-                        stop_on_failure=mode == "live")
-    else:
-        runs = []
-        for condition in conditions:
-            run = run_study(pack, case, condition, mode=mode, live_provider=provider)
-            runs.append(run)
-            if mode == "live" and run["status"] != "complete":
+def execute_run(pack, cases, conditions, mode, provider, call_limit, repetitions=1):
+    if isinstance(cases, str):
+        cases = [cases]
+    runs = []
+    planned = [(rep, case_id, cond)
+               for rep in range(1, repetitions + 1)
+               for case_id in cases
+               for cond in conditions]
+    stopped = False
+    for rep in range(1, repetitions + 1):
+        seed = rep - 1
+        for case_id in cases:
+            if len(conditions) == 2:
+                pair_runs = run_pair(pack, case_id, conditions, mode=mode, seed=seed,
+                                     live_provider=provider, stop_on_failure=mode == "live")
+                for run in pair_runs:
+                    run["repetition"] = rep
+                    runs.append(run)
+                if mode == "live" and (len(pair_runs) < 2 or any(r["status"] != "complete" for r in pair_runs)):
+                    stopped = True
+                    break
+            else:
+                for condition in conditions:
+                    run = run_study(pack, case_id, condition, mode=mode, seed=seed, live_provider=provider)
+                    run["repetition"] = rep
+                    runs.append(run)
+                    if mode == "live" and run["status"] != "complete":
+                        stopped = True
+                        break
+            if stopped:
                 break
-    return {
+        if stopped:
+            break
+    remaining = planned[len(runs):]
+    skipped_episodes = [{"repetition": rep, "case": case_id, "condition": cond}
+                        for rep, case_id, cond in remaining]
+    if len(cases) == 1 and repetitions == 1:
+        skipped_conditions = conditions[len(runs):]
+    else:
+        skipped_conditions = list(dict.fromkeys(item["condition"] for item in skipped_episodes))
+    payload = {
         "workbench_version": WORKBENCH_VERSION, "workbench_commit": WORKBENCH_COMMIT,
-        "runs": runs, "call_limit": call_limit, "skipped_conditions": conditions[len(runs):],
+        "runs": runs, "call_limit": call_limit, "skipped_conditions": skipped_conditions,
         "usage": provider.usage.copy() if provider is not None else {"requests": 0},
     }
+    if len(cases) > 1 or repetitions > 1:
+        payload["batch"] = {"cases": cases, "conditions": conditions, "repetitions": repetitions,
+                            "skipped_episodes": skipped_episodes}
+    return payload
 
 
 def acquire_live_slot():
@@ -245,7 +319,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         # Query strings, headers and request bodies never enter the access log.
         self.log_message("%s %s", self.command, str(code))
 
-    def send_payload(self, status, payload, content_type="application/json; charset=utf-8"):
+    def send_payload(self, status, payload, content_type="application/json; charset=utf-8", csp=None):
         if not isinstance(payload, bytes):
             payload = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(status)
@@ -254,9 +328,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; "
-                         "script-src 'self'; connect-src 'self'; object-src 'none'; "
-                         "base-uri 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", csp or DEFAULT_CSP)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -287,6 +359,12 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                                     "workbench_commit": WORKBENCH_COMMIT})
             return
         relative = "index.html" if self.path == "/" else self.path.removeprefix("/")
+        if relative in STATIC_DOCS:
+            doc_rel, content_type, csp = STATIC_DOCS[relative]
+            doc_path = ROOT / doc_rel
+            if doc_path.is_file():
+                self.send_payload(200, doc_path.read_bytes(), content_type, csp=csp)
+                return
         if re.fullmatch(r"[A-Za-z0-9_-]+\.(html|js|css|svg)", relative):
             asset = ROOT / "web" / relative
             if asset.is_file():

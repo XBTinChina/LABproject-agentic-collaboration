@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Team Structure Studio — Agent Collaboration Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="builder.css">
+  <script src="studio-engine.js" defer></script>
+  <script src="studio-ui.js" defer></script>
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="mast">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>Team Structure Studio</strong>
+        <small class="brand-sub">5-step standalone designer</small>
+      </div>
+      <nav class="mast-links" aria-label="Studio navigation">
+        <a id="atlas-link" class="headlink" href="team-structures.html" target="_blank" rel="noopener noreferrer">Team structures atlas ↗</a>
+        <a id="workbench-link" class="headlink" href="index.html">Workbench</a>
+      </nav>
+    </div>
+  </header>
+  <main class="studio-page-main">
+    <section class="studio-hero">
+      <div>
+        <h1>Configure team structures &amp; debate rounds</h1>
+        <p>Select from 12 canonical structures or 207 Atlas networks, edit directed communication links, separate authority and decision rules across up to 4 conditions, and export a runnable <code>.json</code> file for the live LLM workbench (<code>app.py</code>) or CLI batch harness (<code>run.py</code>).</p>
+      </div>
+      <div class="tools">
+        <button id="studio-import" type="button" class="quiet">Import study JSON</button>
+        <button id="studio-reset" type="button" class="quiet">Reset starter</button>
+        <input id="studio-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <div id="studio-banner" role="status" aria-live="polite"></div>
+    <section class="panel studio-shell" id="studio-mount" aria-label="Team structure wizard"></section>
+  </main>
+</body>
+</html>

@@ -4,7 +4,7 @@ Start with a question about something a group does. “Does a supervisor’s ear
 
 ## 1. Describe the action situation
 
-Elinor Ostrom’s Institutional Analysis and Development framework gives the class a common way to specify different organizations. Fill in one row for each role before writing the dialogue or agent prompts. Then describe how the roles’ actions jointly produce an outcome. [Ostrom, 2011](https://doi.org/10.1111/j.1541-0072.2010.00394.x)
+Elinor Ostrom’s Institutional Analysis and Development framework gives the class a common way to specify different organizations. Fill in one row for each role before writing the dialogue or agent prompts. Then describe how the roles’ actions jointly produce an outcome. [Ostrom, 2011](https://doi.org/10.1111/j.1541-0072.2010.00394.x) · For a wider catalogue of 12 separable structural dimensions, 57 organizational forms, and all 207 fixed two-way networks for 2–6 people, see the [team structures guide](team-structures.md) and its [interactive HTML atlas](team-structures.html).
 
 | Design question | What to enter |
 | --- | --- |

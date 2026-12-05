@@ -183,6 +183,61 @@ class BrowserRunTests(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertNotIn(self.secret, json.dumps(error))
 
+    def test_static_atlas_and_studio_routes(self):
+        for route in ("/team-structures.html", "/team-structures.md", "/team-structures-scoping-search.md",
+                      "/references.bib", "/studio.html", "/studio-engine.js", "/studio-ui.js", "/studio.js"):
+            code, payload = self.transport.request("GET", route)
+            self.assertEqual(code, 200, route)
+            self.assertGreater(len(payload), 100, route)
+        # Verify Atlas HTML has its own inline-allowing CSP while workbench keeps strict script-src 'self'
+        client, peer = socket.socketpair()
+        stub = type("Stub", (), {"server_address": ("127.0.0.1", self.transport.port)})()
+        def check_csp(path):
+            c, p = socket.socketpair()
+            t = threading.Thread(target=lambda: (Handler(p, ("127.0.0.1", 10002), stub), p.close()))
+            t.start()
+            with c:
+                c.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:8765\r\nConnection: close\r\n\r\n".encode())
+                resp = HTTPResponse(c)
+                resp.begin()
+                csp = resp.getheader("Content-Security-Policy", "")
+                resp.read()
+            t.join(2)
+            return csp
+        client.close(); peer.close()
+        self.assertIn("script-src 'unsafe-inline'", check_csp("/team-structures.html"))
+        self.assertIn("script-src 'self'", check_csp("/"))
+        self.assertIn("script-src 'self'", check_csp("/studio.html"))
+
+    def test_batch_run_cases_and_repetitions(self):
+        all_cases = [c["id"] for c in self.pack["cases"][:2]]
+        batch_body = {
+            "mode": "scripted", "pack": self.pack, "cases": all_cases,
+            "conditions": ["early", "late"], "repetitions": 2,
+        }
+        code, result = self.transport.request("POST", "/api/run", batch_body)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(result["runs"]), len(all_cases) * 2 * 2)
+        self.assertEqual({r["repetition"] for r in result["runs"]}, {1, 2})
+        self.assertEqual({r["case"] for r in result["runs"]}, set(all_cases))
+        self.assertEqual(result["batch"]["repetitions"], 2)
+        self.assertEqual(result["batch"]["skipped_episodes"], [])
+
+        # Live batch job completes and tracks repetitions
+        live_batch = {**batch_body, "mode": "live", "connection": self.body["connection"]}
+        with patch.object(app, "ParticipantProvider", FakeParticipant):
+            code, started = self.transport.request("POST", "/api/jobs", live_batch)
+            self.assertEqual(code, 202)
+            report = self.wait_for_result(started["job_id"])
+        self.assertEqual(report["status"], "complete")
+        self.assertEqual(len(report["runs"]), len(all_cases) * 2 * 2)
+        self.assertNotIn(self.secret, json.dumps(report))
+
+        # Invalid repetition count or unknown case is rejected before running
+        for bad in ({"repetitions": 0}, {"repetitions": 25}, {"repetitions": True}, {"cases": ["missing_case"]}):
+            code, _ = self.transport.request("POST", "/api/run", {**batch_body, **bad})
+            self.assertEqual(code, 400, bad)
+
 
 if __name__ == "__main__":
     unittest.main()

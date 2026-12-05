@@ -948,6 +948,17 @@ dialog::backdrop {
 }
 
 @media(max-width:800px) {
+  .mast {
+    height: auto;
+    min-height: 59px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .mast-links {
+    gap: 12px;
+  }
   .grid {
     grid-template-columns:1fr;
   }
@@ -1058,4 +1069,68 @@ dialog::backdrop {
   border: 1px solid #b9c6bf;
   border-radius: 5px;
   font: inherit;
+}
+
+.dialog-top-split {
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.batch-panel {
+  margin-top: 14px;
+}
+
+.batch-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.batch-cases {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.batch-case-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 500;
+  font-size: .86rem;
+  cursor: pointer;
+}
+
+.batch-case-opt input {
+  width: auto;
+  margin: 0;
+}
+
+.batch-reps-label {
+  margin-top: 8px;
+}
+
+#batch-reps {
+  width: 110px;
+  padding: 7px 9px;
+  border: 1px solid #b9c6bf;
+  border-radius: 5px;
+  font: inherit;
+}
+
+.batch-summary {
+  margin-bottom: 18px;
+}
+
+.batch-summary h3 {
+  font-family: var(--serif);
+  font-size: 1.18rem;
+  font-weight: 540;
+  color: #15382e;
+  margin: 0 0 8px;
 }

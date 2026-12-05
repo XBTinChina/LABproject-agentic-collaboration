@@ -1,4 +1,5 @@
 """Check provenance on a CLI run of an existing, unversioned study definition."""
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -44,3 +45,25 @@ class ReleaseVersionTests(unittest.TestCase):
                 self.assertIsNone(checkout_commit(root))
                 git.return_value.stdout = b"a" * 40 + b"\n"
                 self.assertEqual(checkout_commit(root), "a" * 40)
+
+    def test_cli_batch_all_cases_repetitions_and_csv(self):
+        version = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+        study_path = ROOT / "studies" / "xinyi_supplier.json"
+        study = json.loads(study_path.read_text(encoding="utf-8"))
+        command = [sys.executable, str(ROOT / "run.py")]
+        with tempfile.TemporaryDirectory() as temp:
+            out_json = Path(temp) / "batch.json"
+            out_csv = Path(temp) / "batch.csv"
+            subprocess.run(
+                [*command, "--study", str(study_path), "--all-cases", "--all-conditions",
+                 "--repetitions", "2", "--output", str(out_json), "--csv", str(out_csv)],
+                cwd=temp, capture_output=True, check=True,
+            )
+            bundle = json.loads(out_json.read_text(encoding="utf-8"))
+            rows = list(csv.DictReader(out_csv.read_text(encoding="utf-8").splitlines()))
+        expected_n = len(study["cases"]) * len(study["conditions"]) * 2
+        self.assertEqual(len(bundle["runs"]), expected_n)
+        self.assertEqual(len(rows), expected_n)
+        self.assertEqual({r["repetition"] for r in rows}, {"1", "2"})
+        self.assertEqual({r["workbench_version"] for r in rows}, {version})
+        self.assertIn("corrected_mistaken_preference", rows[0])

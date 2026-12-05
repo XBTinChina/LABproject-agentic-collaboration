@@ -7,9 +7,10 @@ const make = (tag, text) => {
   return node;
 };
 let studies = [], providers = [];
-let selected = 0, maxLiveCalls = 120, currentJob = null;
+let selected = 0, maxLiveCalls = 400, currentJob = null;
 let result = null, busy = false, jsonPending = false, builder = null, editingBuiltStudy = false;
 let providerOffline = false, caseEditor = null, planner = null, guidedBuilder = null;
+let batchCaseIds = null; // null means follow single chosenCase()
 const bundledStudies = new Map();
 const pack = () => studies[selected];
 const chosenCase = () => pack().cases.find(c => c.id === $("case").value);
@@ -34,7 +35,79 @@ function option(value,label) {
   return node;
 }
 function conditionTitle(id) { return pack().conditions[id]?.title || pretty(id); }
-function wholeCallLimit() { return pack() ? pack().protocol.filter(s=>s.kind==="act").length * selectedConditions().length : 0; }
+function batchRepetitions() {
+  const raw = Number($("batch-reps")?.value);
+  return Number.isInteger(raw) && raw >= 1 ? Math.min(20, raw) : 1;
+}
+function selectedBatchCases() {
+  const p = pack();
+  if (!p) return [];
+  if (!batchCaseIds || !batchCaseIds.length) return chosenCase() ? [chosenCase().id] : [];
+  const valid = new Set(p.cases.map(c => c.id));
+  const kept = batchCaseIds.filter(id => valid.has(id));
+  return kept.length ? kept : (chosenCase() ? [chosenCase().id] : []);
+}
+function conditionActCount(p, condId) {
+  const settings = p.conditions[condId]?.settings || {};
+  let total = 0;
+  for (const step of p.protocol || []) {
+    if (step.kind !== "act") continue;
+    const when = step.when;
+    if (when && typeof when === "object" && !("op" in when)) {
+      let excluded = false;
+      for (const [rawKey, expected] of Object.entries(when)) {
+        const key = rawKey.replace(/^\$/, "");
+        if (key.startsWith("settings.") && typeof expected !== "object" &&
+            !(typeof expected === "string" && (/^\$/.test(expected) || /\{/.test(expected)))) {
+          const parts = key.split(".").slice(1);
+          let cur = settings, missing = false;
+          for (const part of parts) {
+            if (cur && typeof cur === "object" && part in cur) cur = cur[part];
+            else { missing = true; break; }
+          }
+          if (missing || cur !== expected) { excluded = true; break; }
+        }
+      }
+      if (excluded) continue;
+    }
+    total++;
+  }
+  return total;
+}
+function wholeCallLimit() {
+  const p = pack();
+  if (!p) return 0;
+  const condCalls = selectedConditions().reduce((sum, cid) => sum + conditionActCount(p, cid), 0);
+  return condCalls * selectedBatchCases().length * batchRepetitions();
+}
+function renderBatchControls() {
+  const p = pack();
+  if (!p || !$("batch-cases")) return;
+  const active = new Set(selectedBatchCases());
+  $("batch-cases").replaceChildren(...p.cases.map(c => {
+    const lbl = make("label"); lbl.className = "batch-case-opt";
+    const cb = make("input"); cb.type = "checkbox"; cb.value = c.id; cb.checked = active.has(c.id);
+    cb.disabled = busy || jsonPending;
+    cb.addEventListener("change", () => {
+      const checked = [...$("batch-cases").querySelectorAll(":checked")].map(x => x.value);
+      if (!checked.length) { cb.checked = true; return; }
+      batchCaseIds = checked.length === 1 && checked[0] === chosenCase().id ? null : checked;
+      updateBatchBadge();
+      invalidate(false);
+    });
+    lbl.append(cb, make("span", c.title || pretty(c.id)));
+    return lbl;
+  }));
+  updateBatchBadge();
+}
+function updateBatchBadge() {
+  const cases = selectedBatchCases(), reps = batchRepetitions();
+  if ($("batch-badge")) {
+    $("batch-badge").textContent = (cases.length > 1 || reps > 1)
+      ? `${cases.length} case${cases.length === 1 ? "" : "s"} × ${reps} rep${reps === 1 ? "" : "s"}`
+      : "1 case × 1 rep";
+  }
+}
 function keyClear() { $("api-key").value=""; }
 function liveConnection() {
   const selectedProvider = provider();
@@ -77,10 +150,14 @@ function syncButtons() {
   $("run").disabled=busy || jsonPending || !ct || (live() && (missing || max>maxLiveCalls));
   $("run").textContent=busy ? "Running…" : live() ? "Run with "+(p?.label || "provider") : "Run scripted demo";
   if(!busy) {
+    const casesN = selectedBatchCases().length, repsN = batchRepetitions();
+    const scope = (casesN > 1 || repsN > 1)
+      ? ` across ${ct} condition${ct===1?"":"s"} × ${casesN} case${casesN===1?"":"s"} × ${repsN} rep${repsN===1?"":"s"}`
+      : ` across ${ct} condition${ct===1?"":"s"}`;
     $("budget").textContent=!live() ? "No API calls or provider charges." :
       !ct ? "Select at least one condition." :
-      max>maxLiveCalls ? "This selection allows up to "+max+" model calls. Reduce conditions or rounds to stay within "+maxLiveCalls+" per run." :
-      "Up to "+max+" billable model call"+(max===1?"":"s")+" across "+ct+" condition"+(ct===1?"":"s")+". Cost depends on your provider and token usage.";
+      max>maxLiveCalls ? "This selection allows up to "+max+" model calls. Reduce conditions, cases, repetitions or rounds to stay within "+maxLiveCalls+" per run." :
+      "Up to "+max+" billable model call"+(max===1?"":"s")+scope+". Cost depends on your provider and token usage.";
   }
   $("live").disabled=busy || providerOffline || !providers.length;
   $("scripted").disabled=busy;
@@ -94,9 +171,11 @@ function syncButtons() {
   $("apply-json").disabled=busy || !jsonPending;
   $("full-pack").disabled=busy; $("case-controls").disabled=busy || jsonPending;
   $("edit-builder").disabled=busy || jsonPending;
-  for(const id of ["case","edit-title","context","brief"]) $(id).disabled=busy || jsonPending;
+  for(const id of ["case","edit-title","context","brief","batch-reps"]) if($(id)) $(id).disabled=busy || jsonPending;
   for(const el of $("roles").querySelectorAll("textarea")) el.disabled=busy || jsonPending;
   for(const el of $("conditions").querySelectorAll("input")) el.disabled=busy || jsonPending;
+  for(const el of $("batch-cases").querySelectorAll("input")) el.disabled=busy || jsonPending;
+  for(const id of ["batch-all-cases","batch-one-case"]) if($(id)) $(id).disabled=busy || jsonPending;
   for(const id of ["provider","region","resource","model","api-key","clear-key"]) $(id).disabled=busy;
 }
 function showChoices() {
@@ -141,30 +220,41 @@ function displayCase() {
   if(caseEditor)caseEditor.render();
 }
 function supportsForm(p) {
-  if(!builder || p.study_builder?.version!==1) return false;
+  if(!builder || !p.study_builder) return false;
+  const sorted=value=>Array.isArray(value)?value.map(sorted):value && typeof value==="object"?
+    Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;
   try {
-    // The builder can faithfully reconstruct only definitions that still match its fields.
-    const rendered=window.DiscussionBuilder.compile(p.study_builder,p.id);
-    const sorted=value=>Array.isArray(value)?value.map(sorted):value && typeof value==="object"?
-      Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;
-    return JSON.stringify(sorted(rendered))===JSON.stringify(sorted(p));
+    if(p.study_builder.version===2 && window.StudioEngine) {
+      const rendered=window.StudioEngine.compileStudio(p.study_builder,p.id,p.cases);
+      return JSON.stringify(sorted(rendered))===JSON.stringify(sorted(p));
+    }
+    if(p.study_builder.version===1 && window.DiscussionBuilder) {
+      const rendered=window.DiscussionBuilder.compile(p.study_builder,p.id);
+      return JSON.stringify(sorted(rendered))===JSON.stringify(sorted(p));
+    }
+    return false;
   }catch{return false;}
 }
 function updateEditorAccess() {
   const built=supportsForm(pack());
   $("edit-builder").hidden=!built;
+  $("edit-builder").textContent = pack().study_builder?.version === 2 ? "Edit team structure & design" : "Edit discussion design";
   for(const id of ["about-edit","role-edit","case-edit"]) $(id).hidden=built;
 }
 function updateCaseChoices(caseId) {
   $("case").replaceChildren(...pack().cases.map(c=>option(c.id,c.title||pretty(c.id))));
   $("case").value=caseId;
+  renderBatchControls();
 }
 function renderStudy() {
   const p=pack();
+  batchCaseIds = null;
+  if($("batch-reps")) $("batch-reps").value = "1";
   $("workspace").hidden=false;$("title").textContent=p.title;$("description").textContent=p.description||"";
   $("edit-title").value=p.title;$("context").value=p.context||"";
   $("case").replaceChildren(...p.cases.map(c=>option(c.id,c.title||pretty(c.id))));
   displayCase();
+  renderBatchControls();
   $("conditions").replaceChildren(...Object.entries(p.conditions).map(([id,cond],i)=>{
     const row=make("label");row.className="option";
     const input=make("input"); input.type="checkbox"; input.value=id; input.checked=i<8;
@@ -219,19 +309,29 @@ function csvCell(v) {
 }
 function scoresCSV() {
   const keys=[...new Set(result.runs.flatMap(r=>Object.keys(r.metrics||{})))];
-  const rows=[["study","case","condition","mode","provider","model","status","workbench_version","workbench_commit",...keys]];
-  for(const r of result.runs) rows.push([r.study,r.case,r.condition,result.mode,result.provider?.label||"",result.provider?.model||"",r.status,result.workbench_version,result.workbench_commit,...keys.map(k=>r.metrics?.[k])]);
+  const rows=[["study","case","repetition","condition","mode","provider","model","status","workbench_version","workbench_commit",...keys]];
+  for(const r of result.runs) rows.push([r.study,r.case,r.repetition||1,r.condition,result.mode,result.provider?.label||"",result.provider?.model||"",r.status,result.workbench_version,result.workbench_commit,...keys.map(k=>r.metrics?.[k])]);
   return rows.map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n";
 }
+function activeTraceRun() {
+  const cond = $("trace-condition").value;
+  const caseVal = $("trace-case-wrap").hidden ? null : $("trace-case").value;
+  const repVal = $("trace-rep-wrap").hidden ? null : Number($("trace-rep").value);
+  return result.runs.find(x =>
+    x.condition === cond &&
+    (!caseVal || x.case === caseVal) &&
+    (!repVal || (x.repetition || 1) === repVal)
+  ) || result.runs.find(x => x.condition === cond);
+}
 function renderTrace() {
-  const r=result.runs.find(x=>x.condition===$("trace-condition").value);
+  const r=activeTraceRun();
   if(!r){$("events").replaceChildren();return;}
   const actor=$("trace-person").value;
   const events=(r.events||[]).filter(e=>!actor || actor===e.actor);
   $("events").replaceChildren(...events.map(e=>{
     const d=make("details"), summary=make("summary"), body=make("div");
     d.className="event";body.className="detail-body";
-    summary.append(make("span",pretty(e.step)),make("small",roleLabel(e.actor)));
+    summary.append(make("span",pretty(e.step)),make("small",roleLabel(e.actor)+(e.anonymous?" (anonymous relay)":"")));
     if(e.text){const text=make("p",e.text);text.className="event-text";body.append(text);}
     body.append(make("b","Action"),make("p",e.kind+" · "+fmt(e.value)),make("b","Recipients"),make("p",(e.recipients||[]).map(roleLabel).join(", ")||"Private / no delivery"));
     if(e.error) body.append(make("b","Issue"),make("p",safeError(e.error)));
@@ -241,24 +341,93 @@ function renderTrace() {
   if(!events.length)$("events").append(make("p","No recorded turns for this selection."));
 }
 function renderPeople(){
-  const r=result.runs.find(x=>x.condition===$("trace-condition").value);
+  const r=activeTraceRun();
   const active=$("trace-person").value, roles=[...new Set((r?.events||[]).map(e=>e.actor).filter(Boolean))];
   $("trace-person").replaceChildren(option("","All actors"),...roles.map(a=>option(a,roleLabel(a))));
   if(roles.includes(active))$("trace-person").value=active;
   renderTrace();
 }
+function summarizeMetric(values) {
+  const clean = values.filter(v => v !== null && v !== undefined);
+  if (!clean.length) return "—";
+  if (clean.every(v => typeof v === "boolean")) {
+    const pct = Math.round((clean.filter(Boolean).length / clean.length) * 100);
+    return `${clean.filter(Boolean).length}/${clean.length} (${pct}%)`;
+  }
+  if (clean.every(v => typeof v === "number")) {
+    const mean = clean.reduce((a, b) => a + b, 0) / clean.length;
+    return mean.toFixed(3);
+  }
+  const counts = new Map();
+  for (const v of clean) { const s = String(v); counts.set(s, (counts.get(s) || 0) + 1); }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(", ");
+}
 function renderResults() {
   const runs=result.runs;$("results").hidden=false;
-  $("res-context").textContent=[chosenCase().title||pretty(result.case),result.mode==="live"?result.provider.label+" · "+result.provider.model:"Scripted demonstration"].join("  /  ");
+  const distinctCases = [...new Set(runs.map(r => r.case))];
+  const distinctReps = [...new Set(runs.map(r => r.repetition || 1))];
+  const distinctConds = [...new Set(runs.map(r => r.condition))];
+  const isBatch = distinctCases.length > 1 || distinctReps.length > 1 || runs.length > distinctConds.length;
+  const scopeLabel = isBatch
+    ? `${distinctCases.length} case${distinctCases.length===1?"":"s"} × ${distinctReps.length} rep${distinctReps.length===1?"":"s"} (${runs.length} episodes)`
+    : (chosenCase()?.title || pretty(result.case));
+  $("res-context").textContent=[scopeLabel,result.mode==="live"?result.provider.label+" · "+result.provider.model:"Scripted demonstration"].join("  /  ");
   const errs=runs.filter(r=>r.status!=="complete").map(r=>conditionTitle(r.condition)+": "+safeError(r.error||r.events?.find(e=>e.error)?.error||"Incomplete run"));
   if(result.skipped_conditions.length) errs.push("Skipped conditions: "+result.skipped_conditions.map(conditionTitle).join(", "));
   $("run-errors").hidden=!errs.length;$("run-errors").textContent=errs.join(" · ");
+
+  const keys=[...new Set(runs.flatMap(r=>Object.keys(r.metrics||{})))];
+
+  // Aggregated condition summary for multi-case / multi-rep batch runs
+  const summaryBox = $("batch-summary");
+  if (isBatch && summaryBox) {
+    summaryBox.hidden = false;
+    summaryBox.replaceChildren(make("h3", "Batch summary by condition"));
+    const wrap = make("div"); wrap.className = "table-wrap";
+    const st = make("table");
+    const sh = st.createTHead().insertRow();
+    sh.append(make("th", "Outcome (aggregated)"), ...distinctConds.map(c => make("th", conditionTitle(c))));
+    const sb = st.createTBody();
+    const addAgg = (label, vals) => {
+      const tr = sb.insertRow(), th = make("th", label); th.scope = "row";
+      tr.append(th, ...vals.map(v => make("td", v)));
+    };
+    addAgg("Completed episodes", distinctConds.map(c => {
+      const cr = runs.filter(r => r.condition === c);
+      return `${cr.filter(r => r.status === "complete").length}/${cr.length}`;
+    }));
+    for (const k of keys) {
+      addAgg(pretty(k), distinctConds.map(c => summarizeMetric(runs.filter(r => r.condition === c && r.status === "complete").map(r => r.metrics?.[k]))));
+    }
+    wrap.append(st);
+    summaryBox.append(wrap);
+  } else if (summaryBox) {
+    summaryBox.hidden = true;
+    summaryBox.replaceChildren();
+  }
+
   const table=$("metrics");table.replaceChildren();
-  const head=table.createTHead().insertRow();head.append(make("th","Outcome"),...runs.map(r=>make("th",conditionTitle(r.condition))));
-  const body=table.createTBody(), keys=[...new Set(runs.flatMap(r=>Object.keys(r.metrics||{})))];
-  const add=(name,values)=>{const row=body.insertRow(),k=make("th",name);k.scope="row";row.append(k,...values.map(v=>make("td",fmt(v))));};
-  add("Run status",runs.map(r=>r.status));for(const k of keys)add(pretty(k),runs.map(r=>r.metrics?.[k]));
-  $("trace-condition").replaceChildren(...runs.map(r=>option(r.condition,conditionTitle(r.condition))));renderPeople();
+  if (!isBatch) {
+    const head=table.createTHead().insertRow();head.append(make("th","Outcome"),...runs.map(r=>make("th",conditionTitle(r.condition))));
+    const body=table.createTBody();
+    const add=(name,values)=>{const row=body.insertRow(),k=make("th",name);k.scope="row";row.append(k,...values.map(v=>make("td",fmt(v))));};
+    add("Run status",runs.map(r=>r.status));for(const k of keys)add(pretty(k),runs.map(r=>r.metrics?.[k]));
+  } else {
+    const head=table.createTHead().insertRow();
+    head.append(make("th","Case"),make("th","Rep"),make("th","Condition"),make("th","Status"),...keys.map(k=>make("th",pretty(k))));
+    const body=table.createTBody();
+    for(const r of runs) {
+      const row=body.insertRow();
+      row.append(make("td",r.case),make("td",r.repetition||1),make("td",conditionTitle(r.condition)),make("td",r.status),...keys.map(k=>make("td",fmt(r.metrics?.[k]))));
+    }
+  }
+
+  $("trace-case-wrap").hidden = distinctCases.length <= 1;
+  $("trace-case").replaceChildren(...distinctCases.map(cid => option(cid, pack().cases.find(c => c.id === cid)?.title || pretty(cid))));
+  $("trace-rep-wrap").hidden = distinctReps.length <= 1;
+  $("trace-rep").replaceChildren(...distinctReps.map(rep => option(String(rep), "Rep " + rep)));
+  $("trace-condition").replaceChildren(...distinctConds.map(cid => option(cid, conditionTitle(cid))));
+  renderPeople();
   $("results").scrollIntoView({behavior:"smooth",block:"start"});
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -292,19 +461,22 @@ async function liveRun(spec,connection) {
 }
 async function runSelected() {
   if(busy||$("run").disabled)return;
-  const p=copy(pack()), caseId=chosenCase().id, conditions=selectedConditions();
+  const p=copy(pack()), caseId=chosenCase().id, cases=selectedBatchCases(), reps=batchRepetitions(), conditions=selectedConditions();
+  const isBatch = cases.length > 1 || reps > 1;
   const mode=live()?"live":"scripted";
   const connection=liveConnection();
   const details=mode==="live"?{id:provider().id,label:provider().label,model:connection.model,region:connection.region}:null;
   busy=true;result=null;$("results").hidden=true;syncButtons();notice();$("run-state").textContent=mode==="live"?"Starting the live run…":"Running the example…";
   try {
-    const spec={pack:p,case:caseId,conditions};
+    const spec=isBatch ? {pack:p,cases,repetitions:reps,conditions} : {pack:p,case:caseId,conditions};
     const data=mode==="live"?await liveRun(spec,connection):await request("api/run",{...spec,mode});
     result={workbench_version:data.workbench_version,workbench_commit:data.workbench_commit ?? null,
-      study:p,case:caseId,mode,conditions,provider:details,runs:data.runs||[],skipped_conditions:data.skipped_conditions||[]};
+      study:p,case:isBatch?"batch":caseId,cases,repetitions:reps,mode,conditions,provider:details,
+      runs:data.runs||[],skipped_conditions:data.skipped_conditions||[]};
+    if(data.batch) result.batch=data.batch;
     if(data.usage) result.usage=data.usage;
     if(data.error)result.error=safeError(data.error);
-    if(mode==="scripted")$("run-state").textContent="Demo complete.";
+    if(mode==="scripted")$("run-state").textContent=isBatch?"Batch demo complete.":"Demo complete.";
     if(result.runs.length)renderResults();
   } catch(e){notice(safeError(e.message),true);$("run-state").textContent=safeError(e.message);}
   finally{busy=false;currentJob=null;$("job-controls").hidden=true;syncButtons();}
@@ -320,7 +492,10 @@ $("cancel-run").addEventListener("click",async()=>{
   }
 });
 $("study").addEventListener("change",()=>{selected=Number($("study").value);notice();renderStudy();});
-$("case").addEventListener("change",()=>{displayCase();invalidate(false);});
+$("case").addEventListener("change",()=>{if(!batchCaseIds) renderBatchControls(); displayCase();invalidate(false);});
+$("batch-all-cases").addEventListener("click",()=>{batchCaseIds=pack().cases.map(c=>c.id);renderBatchControls();invalidate(false);});
+$("batch-one-case").addEventListener("click",()=>{batchCaseIds=null;renderBatchControls();invalidate(false);});
+$("batch-reps").addEventListener("input",()=>{updateBatchBadge();invalidate(false);});
 $("preview-role").addEventListener("change",preview);
 $("edit-title").addEventListener("input",()=>{pack().title=$("edit-title").value;$("title").textContent=pack().title;showChoices();invalidate();});
 $("context").addEventListener("input",()=>{pack().context=$("context").value;invalidate();preview();});
@@ -357,6 +532,7 @@ $("resource").addEventListener("input",()=>{keyClear();syncButtons();});
 $("model").addEventListener("input",syncButtons);$("api-key").addEventListener("input",syncButtons);
 $("clear-key").addEventListener("click",()=>{keyClear();syncButtons();$("api-key").focus();});
 window.addEventListener("pagehide",keyClear);
+$("trace-case").addEventListener("change",renderPeople);$("trace-rep").addEventListener("change",renderPeople);
 $("trace-condition").addEventListener("change",renderPeople);$("trace-person").addEventListener("change",renderTrace);
 $("download-run").addEventListener("click",()=>download(result,[result.study.id,result.case,result.mode,"results.json"].join("-")));
 $("download-scores").addEventListener("click",()=>download(scoresCSV(),[result.study.id,result.case,result.mode,"scores.csv"].join("-"),"text/csv;charset=utf-8"));
@@ -365,6 +541,7 @@ $("plan-experiment").addEventListener("click",()=>planner?.open());
 function showBuilder(guided) {
   $("discussion-builder").hidden = guided;
   $("guided-builder").hidden = !guided;
+  $("builder-dialog").classList.toggle("studio-wide", !guided && Boolean(window.StudioUI));
   $("builder-dialog").showModal();
 }
 function openGuidedDiscussion() {
@@ -408,7 +585,20 @@ async function start() {
         }
       });
     }
-    if(window.DiscussionBuilder){
+    if(window.StudioUI && window.StudioEngine){
+      builder=window.StudioUI.mount($("discussion-builder"),{
+        mode:"embedded",
+        atlasHref:"team-structures.html",
+        useLabel:"Use this study",
+        onDownloadJson:p=>download(p,p.id+".json"),
+        onUse:async p=>{
+          const editing=editingBuiltStudy;
+          await applyPack(p,!editing);$("builder-dialog").close();
+          if(builder?.reset)builder.reset();editingBuiltStudy=false;
+          notice(editing?"Team structure design updated.":"Study created in Team Structure Studio. Choose a decision source to run it.");
+        }
+      }) || {};
+    } else if(window.DiscussionBuilder){
       builder=window.DiscussionBuilder.mount($("discussion-builder"),async p=>{
         const editing=editingBuiltStudy;
         await applyPack(p,!editing);$("builder-dialog").close();
@@ -468,6 +658,15 @@ async function start() {
       $("provider").replaceChildren(...providers.map(p=>option(p.id,p.label)));configureProvider();
     }else providerOffline=true;
     if(studies.length){showChoices();renderStudy();}else{notice("Create or import a study to begin.");}
+    // Check if the standalone Team Structure Studio handed over a compiled study
+    try {
+      const pending = window.sessionStorage.getItem("studioPendingStudy");
+      if (pending) {
+        window.sessionStorage.removeItem("studioPendingStudy");
+        await applyPack(JSON.parse(pending), true);
+        notice("Loaded study from the Team Structure Studio. Run a scripted check or select a live model.");
+      }
+    } catch (err) { notice(safeError(err.message), true); }
     modeChange();
     if(providerOffline)notice("The model settings could not be loaded. Scripted studies are available. Reload to retry.",true);
   }catch(e){notice(safeError(e.message),true);}

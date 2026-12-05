@@ -4,11 +4,12 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light"><title>Agent Collaboration Lab</title>
   <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="builder.css"><link rel="stylesheet" href="planner.css">
+  <script src="studio-engine.js" defer></script><script src="studio-ui.js" defer></script>
   <script src="builder.js" defer></script><script src="case-editor.js" defer></script>
   <script src="design-options.js" defer></script><script src="planner.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
-  <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong><small class="brand-sub" id="workbench-version" hidden></small></div><a class="headlink" href="#connection">Model connection</a></div></header>
+  <header><div class="mast"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Agent Collaboration Lab</strong><small class="brand-sub" id="workbench-version" hidden></small></div><nav class="mast-links" aria-label="Workbench navigation"><a class="headlink" href="studio.html">Team Studio</a><a class="headlink" href="team-structures.html" target="_blank" rel="noopener noreferrer">Atlas ↗</a><a class="headlink" href="#connection">Model connection</a></nav></div></header>
   <main>
     <section class="chooser" aria-label="Study selection">
       <div class="study-pick"><label for="study">Study</label><select id="study" disabled><option>Loading studies…</option></select></div>
@@ -49,6 +50,16 @@
               <div class="key-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-note"><button id="clear-key" class="quiet" type="button">Clear</button></div>
               <p id="key-note" class="foot">Your local workbench or private Codespace forwards each actor’s input to the selected provider. The key stays out of study files and run exports.</p>
             </div>
+            <details id="batch-panel" class="batch-panel">
+              <summary>Batch run: cases &amp; repetitions <span id="batch-badge" class="count"></span></summary>
+              <div class="detail-body">
+                <p class="helper">Run multiple cases and/or multiple repetitions in one batch to export a merged Scores CSV and condition averages.</p>
+                <div class="batch-actions"><button id="batch-all-cases" class="quiet small" type="button">Select all cases</button><button id="batch-one-case" class="quiet small" type="button">Current case only</button></div>
+                <div id="batch-cases" class="batch-cases"></div>
+                <label for="batch-reps" class="batch-reps-label">Repetitions per case (1–20)</label>
+                <input id="batch-reps" type="number" min="1" max="20" step="1" value="1">
+              </div>
+            </details>
             <p id="budget" class="budget" aria-live="polite"></p>
             <button id="run" class="primary run">Run scripted demo</button>
             <div id="job-controls" hidden><progress id="job-progress" aria-label="Model call progress"></progress><button id="cancel-run" class="quiet" type="button">Cancel remaining calls</button></div>
@@ -58,8 +69,9 @@
         </div>
       </div>
       <section id="results" hidden><div class="res-head"><div><h2>Results</h2><p id="res-context"></p></div><div class="tools"><button id="download-scores" class="quiet">Scores CSV</button><button id="download-run" class="quiet">Full run JSON</button></div></div><div id="run-errors" role="alert" hidden></div>
+        <div id="batch-summary" class="batch-summary" hidden></div>
         <div class="table-wrap"><table id="metrics"></table></div>
-        <div class="trace"><h3>Agent dialogue</h3><p class="helper">Open a turn to inspect the action, recipients, and exact participant input.</p><div class="filters"><div><label for="trace-condition">Condition</label><select id="trace-condition"></select></div><div><label for="trace-person">Actor</label><select id="trace-person"></select></div></div><div id="events"></div></div>
+        <div class="trace"><h3>Agent dialogue</h3><p class="helper">Open a turn to inspect the action, recipients, and exact participant input.</p><div class="filters"><div id="trace-case-wrap" hidden><label for="trace-case">Case</label><select id="trace-case"></select></div><div id="trace-rep-wrap" hidden><label for="trace-rep">Repetition</label><select id="trace-rep"></select></div><div><label for="trace-condition">Condition</label><select id="trace-condition"></select></div><div><label for="trace-person">Actor</label><select id="trace-person"></select></div></div><div id="events"></div></div>
       </section>
     </section>
   </main>
@@ -82,5 +94,5 @@
       <p class="foot">The plan is a researcher’s worksheet. Download the Markdown file to keep your edits after refreshing. Only the runnable study supplies instructions to agents.</p>
     </section>
   </dialog>
-  <dialog id="builder-dialog" aria-label="Discussion study designer"><div class="dialog-top"><button type="button" id="builder-close" class="quiet">Close builder</button></div><div id="discussion-builder"></div><div id="guided-builder" hidden></div></dialog>
+  <dialog id="builder-dialog" aria-label="Team Structure Studio"><div class="dialog-top dialog-top-split"><a class="studio-tiny-link" href="studio.html" target="_blank" rel="noopener noreferrer">Open full-page standalone Studio ↗</a><button type="button" id="builder-close" class="quiet">Close builder</button></div><div id="discussion-builder"></div><div id="guided-builder" hidden></div></dialog>
 </body></html>

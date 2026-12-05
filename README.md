@@ -7,6 +7,8 @@ Run a team of AI agents through an organizational decision. Give each role a bri
 | What you need | Where to go |
 | --- | --- |
 | Turn an idea about group behavior into an experiment | [Framework and study design](docs/proposal-guide.md) · [Copy the proposal template](docs/proposal-template.md) |
+| Browse team structures, mathematical definitions and all 207 networks | [Team structures guide](docs/team-structures.md) · [Interactive HTML atlas](docs/team-structures.html) (also at `/team-structures.html`) · [Consensus scoping search](docs/team-structures-scoping-search.md) |
+| Design team structures & debate rounds (standalone 5-step wizard) | [Team Structure Studio](web/studio.html) (open directly in a browser or at `/studio.html`) → exports a runnable `.json` study for `app.py` or `run.py` |
 | Find relevant fields, papers, methods and datasets | [Shared research guide](docs/research-guide.md) · [Readings by student project](docs/research-tracks.md) · [Import references into Zotero](docs/references.bib) |
 | Give your AI the project context | [Instructions for AI assistants](AGENTS.md) |
 | Try one case and check its score | [Worked pilot](docs/experiment-guide.md) |
@@ -44,13 +46,17 @@ Choose the **supplier** study, select one case and both timing conditions, then 
 
 Scripted choices illustrate the rules. To observe how a model responds to your edits, choose **Live model** under **Run the agents**.
 
-## Design your own discussion
+## Design your own team structure and debate
 
-Choose **Create a study**. Give the team a context and a question, enter its possible choices, add roles and private facts, and choose a leader. Pick the number of discussion rounds, the communication route and the final decision rule. Select **Use this study** to load it into the workbench. Prefer an existing protocol? Choose it in the study picker, click **Duplicate**, and edit the copy under **Design the study**.
+Open the standalone **[Team Structure Studio](web/studio.html)** (directly in any browser without running Python, or via **Team Studio** in the workbench header at `/studio.html`), or click **Create a study** inside the workbench:
 
-For example, a student society needs an accessible venue for 80 people. Finance knows the budget, events knows attendance, and operations knows which lift is out of service. Enter these facts in the three roles’ **private evidence**. Put the requirement for 80 accessible seats in the **shared context**. Keep the task, role briefs and decision rule fixed and compare open discussion with communication through the leader. Inspect whether the lift information reached the people who cast the final ballots. Add a scoring key if the case has a defensible correct choice.
+1. **Select structure:** Compare up to 4 experimental conditions. Pick from 12 canonical presets (*Open Committee*, *Hub-and-Spoke*, *Private Consultation*, *Layered Hierarchy*, *Sequential Chain*, *Peer Ring*, *Silos + Bridge*, *Independent Panel*, *Leader-First Anchoring*, *Devil's Advocate / Red-Team*, *Adversarial Debate + Judge*, *Delphi Anonymous*) or paste any of the **207 Atlas network codes** (`g2-0000`–`g6-7fff`) from [docs/team-structures.html](docs/team-structures.html).
+2. **Focus & graph:** Click nodes or edit the directed link matrix (`Row → Column`), vary which roles are active in each condition (2–6 roles), and check shortest paths and hop reachability.
+3. **Rounds & rules:** Compose 1–5 parameterized rounds (*Opening*, *Discussion*, *Coordinator framing*, *Critique*, *Rebuttal*, *Private belief check*, *Solo reflection*) with simultaneous vs. sequential delivery and optional **anonymous relay**. Separate coordinator, signatory/judge, tie-breaker, veto holders, and decision rule (*Signatory*, *Judge*, *Plurality*, *Strict Majority*, *Unanimity*, *Proposal + Veto*).
+4. **Scenario & evidence:** Enter the shared context, decision options, researcher-only answer key, and per-role private evidence.
+5. **Review & export:** Inspect automated methodological checks and click **Download study JSON** (plus an optional Markdown protocol summary). Import that `.json` file into the browser workbench (`app.py`) or run it directly with the CLI harness (`run.py`).
 
-To build a case bank, open **Case options and scoring**, duplicate a case, and give the copy a title. Edit the evidence shown to participants and the separate scoring key. Check two outcomes by hand before collecting model responses.
+To build a case bank, open **Case options and scoring**, duplicate a case, and give the copy a title. Edit the evidence shown to participants and the separate scoring key. Check two outcomes by hand before collecting model responses. To run multiple cases and repetitions together, open **Batch run: cases & repetitions** under **Run the agents** (or use `python3 run.py --study <file>.json --all-conditions --all-cases --repetitions 3 --csv scores.csv`).
 
 ## Run with your own model
 

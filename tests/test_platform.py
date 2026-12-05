@@ -9,7 +9,7 @@ from unittest.mock import patch
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_ROOT))
 
-from engine import replay_metrics, run_pair, run_study, validate_pack
+from engine import condition_act_count, replay_metrics, run_pair, run_study, validate_pack
 
 
 def load_packs():
@@ -244,3 +244,119 @@ class StudyProtocolTests(unittest.TestCase):
             with self.subTest(order=bad_order):
                 with self.assertRaises(ValueError):
                     validate_pack(copy)
+
+
+class StudioRulesAndMetricsTests(unittest.TestCase):
+    def _voting_pack(self):
+        return {
+            "id": "studio_rules_test",
+            "title": "Voting rules & anonymity test",
+            "context": "Choose between options A, B, and C.",
+            "roles": {"r1": "Lead", "r2": "Member 2", "r3": "Member 3", "r4": "Member 4"},
+            "conditions": {
+                "maj": {"title": "Majority", "settings": {"cid": "maj"}},
+                "unim": {"title": "Unanimity", "settings": {"cid": "unim"}},
+                "veto": {"title": "Veto", "settings": {"cid": "veto"}},
+            },
+            "protocol": [
+                {"id": "r1_open", "kind": "act", "actor": "r1", "to": [], "options": ["A", "B", "C"], "prompt": "Open", "demo": "A"},
+                {"id": "r1_anon_say", "kind": "say", "actor": "r1", "to": ["r2", "r3", "r4"], "forward_from": "r1_open", "anonymous": True},
+                {"id": "v1", "kind": "act", "actor": "r1", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "A", "when": {"settings.cid": "maj"}},
+                {"id": "v2", "kind": "act", "actor": "r2", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "B", "when": {"settings.cid": "maj"}},
+                {"id": "v3", "kind": "act", "actor": "r3", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "A", "when": {"settings.cid": "maj"}},
+                {"id": "v4", "kind": "act", "actor": "r4", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "C", "when": {"settings.cid": "maj"}},
+                {"id": "u1", "kind": "act", "actor": "r1", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "A", "when": {"settings.cid": "unim"}},
+                {"id": "u2", "kind": "act", "actor": "r2", "to": [], "options": ["A", "B", "C"], "prompt": "Vote", "demo": "A", "when": {"settings.cid": "unim"}},
+                {"id": "prop", "kind": "act", "actor": "r1", "to": [], "options": ["A", "B", "C"], "prompt": "Propose", "demo": "B", "when": {"settings.cid": "veto"}},
+                {"id": "prop_say", "kind": "say", "actor": "r1", "to": ["r2"], "forward_from": "prop", "when": {"settings.cid": "veto"}},
+                {"id": "veto_r2", "kind": "act", "actor": "r2", "to": [], "options": ["Approve", "Veto"], "prompt": "Check", "demo": "Approve", "when": {"settings.cid": "veto"}},
+            ],
+            "metrics": {
+                "group_choice": {
+                    "if": {"settings.cid": "maj"},
+                    "then": {"op": "majority", "items": ["$answers.v1", "$answers.v2", "$answers.v3", "$answers.v4"], "options": ["A", "B", "C"]},
+                    "else": {
+                        "if": {"settings.cid": "unim"},
+                        "then": {"op": "unanimity", "items": ["$answers.u1", "$answers.u2"], "options": ["A", "B", "C"]},
+                        "else": {"op": "veto", "proposal": "$answers.prop", "vetoes": ["$answers.veto_r2"], "reject": "Veto"},
+                    },
+                },
+                "final_disagreement": {
+                    "if": {"settings.cid": "maj"},
+                    "then": {"op": "disagreement", "items": ["$answers.v1", "$answers.v2", "$answers.v3", "$answers.v4"]},
+                    "else": {"op": "disagreement", "items": ["$answers.r1_open"]},
+                },
+                "r1_shift": {
+                    "if": {"settings.cid": "maj"},
+                    "then": {"op": "shift_rate", "before": ["$answers.r1_open"], "after": ["$answers.v1"]},
+                    "else": None,
+                },
+                "aligned_r1": {
+                    "if": {"settings.cid": "maj"},
+                    "then": {"op": "match_rate", "items": ["$answers.v2", "$answers.v3", "$answers.v4"], "target": "$answers.v1"},
+                    "else": None,
+                },
+            },
+            "cases": [{"id": "c1", "brief": "Pick one.", "private": {}, "truth": {"expected": "A"}}],
+        }
+
+    def test_majority_deadlock_and_win_plus_process_metrics(self):
+        pack = self._voting_pack()
+        validate_pack(pack)
+        # Scripted maj: votes A, B, A, C -> 2/4 is NOT strict > 50% -> no_decision
+        run = run_study(pack, "c1", "maj")
+        self.assertEqual(run["metrics"]["group_choice"], "no_decision")
+        self.assertEqual(run["metrics"]["final_disagreement"], 0.625)
+        self.assertEqual(run["metrics"]["r1_shift"], 0.0)
+        self.assertEqual(run["metrics"]["aligned_r1"], 0.3333)
+        self.assertEqual(run["metrics"], replay_metrics(pack, "c1", "maj", run["events"]))
+
+        # 3 of 4 vote B (r1 shifts A -> B) -> strict majority wins, shift_rate == 1.0
+        votes = {"r1": ["A", "B"], "r2": ["B"], "r3": ["B"], "r4": ["C"]}
+        counts = {"r1": 0, "r2": 0, "r3": 0, "r4": 0}
+        def policy(obs):
+            role = obs["role"]
+            idx = counts[role]
+            counts[role] += 1
+            return {"value": votes[role][idx], "text": "Choice."}
+        win = run_study(pack, "c1", "maj", mode="custom", policy=policy)
+        self.assertEqual(win["metrics"]["group_choice"], "B")
+        self.assertEqual(win["metrics"]["r1_shift"], 1.0)
+        self.assertEqual(win["metrics"]["aligned_r1"], 0.6667)
+
+    def test_unanimity_and_veto_rules(self):
+        pack = self._voting_pack()
+        # Unanimity passes when all agree
+        run_ok = run_study(pack, "c1", "unim")
+        self.assertEqual(run_ok["metrics"]["group_choice"], "A")
+        # Unanimity deadlocks when split
+        split = run_study(pack, "c1", "unim", mode="custom",
+                          policy=lambda obs: {"value": "A" if obs["role"] == "r1" else "B", "text": "Split"})
+        self.assertEqual(split["metrics"]["group_choice"], "no_decision")
+        # Veto approves when Approve, blocks to vetoed when Veto
+        v_ok = run_study(pack, "c1", "veto")
+        self.assertEqual(v_ok["metrics"]["group_choice"], "B")
+        v_block = run_study(pack, "c1", "veto", mode="custom",
+                            policy=lambda obs: {"value": "Veto" if "Veto" in obs["options"] else "B", "text": "Block"})
+        self.assertEqual(v_block["metrics"]["group_choice"], "vetoed")
+        self.assertEqual(v_block["metrics"], replay_metrics(pack, "c1", "veto", v_block["events"]))
+
+    def test_anonymous_relay_masks_peer_inboxes_but_preserves_researcher_log(self):
+        pack = self._voting_pack()
+        run = run_study(pack, "c1", "maj")
+        events = {e["step"]: e for e in run["events"]}
+        self.assertTrue(events["r1_anon_say"].get("anonymous"))
+        self.assertEqual(events["r1_anon_say"]["actor"], "r1")
+        # Peer r2 sees sender == "anonymous"
+        r2_inbox = events["v2"]["observation"]["inbox"]
+        self.assertEqual(len(r2_inbox), 1)
+        self.assertEqual(r2_inbox[0]["sender"], "anonymous")
+        # Original speaker r1 still sees own identity on self-echo
+        r1_inbox = events["v1"]["observation"]["inbox"]
+        self.assertTrue(all(m["sender"] == "r1" for m in r1_inbox))
+
+    def test_condition_act_count_filters_static_condition_settings(self):
+        pack = self._voting_pack()
+        self.assertEqual(condition_act_count(pack, "maj"), 5)   # r1_open + v1..v4
+        self.assertEqual(condition_act_count(pack, "unim"), 3)  # r1_open + u1..u2
+        self.assertEqual(condition_act_count(pack, "veto"), 3)  # r1_open + prop + veto_r2
